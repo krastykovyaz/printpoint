@@ -35,7 +35,12 @@ const linkStatus = document.querySelector("#link-status");
 // Online payment through Grandlivre, when the server has it configured (see the meta tags the server adds).
 const PAY_MODE = document.querySelector('meta[name="pay-mode"]')?.content === "grandlivre";
 const PAY_ORIGIN = document.querySelector('meta[name="grandlivre-origin"]')?.content || "";
-const SUBMIT_KEY = PAY_MODE ? "submitPay" : "submit";
+const PAY_SUBMIT_KEY = PAY_MODE ? "submitPay" : "submit";
+let promoApplied = false;
+// A valid promo makes the order free, so there is nothing to pay: the button then just sends the request.
+function submitKey() {
+  return promoApplied ? "submit" : PAY_SUBMIT_KEY;
+}
 const MIN_ORDER = Number(document.querySelector('meta[name="min-copies"]')?.content) || 4;
 const MAX_PAGES = 50;
 // The server reads the page count from the CV itself; this is what it told us (null until it has).
@@ -69,6 +74,9 @@ const ERROR_KEYS = {
   link_busy: "errLinkBusy",
   file_too_large: "errFileTooLarge",
   too_many_requests: "errTooMany",
+  promo_invalid: "promoInvalid",
+  promo_expired: "promoExpired",
+  promo_used_up: "promoUsedUp",
   delivery_failed: "errGeneric",
   unavailable: "errGeneric",
   server_error: "errGeneric"
@@ -100,7 +108,8 @@ function updatePriceSummary() {
   if (!priceTotalAmount) return;
   const { copyCount, pageCount, totalPages } = getOrderSize();
   const waiting = documentPages === null && (fileInput.files.length > 0 || linkInput.value.trim().length > 0);
-  priceTotalAmount.textContent = waiting ? "…" : `€${currentAmount()} (${copyCount} × ${pageCount} = ${totalPages})`;
+  const amount = promoApplied ? "0.00" : currentAmount();
+  priceTotalAmount.textContent = waiting ? "…" : `€${amount} (${copyCount} × ${pageCount} = ${totalPages})`;
 }
 
 function updatePaymentPrompt() {
@@ -327,12 +336,13 @@ form.addEventListener("submit", async (event) => {
     message.classList.add("error");
   } finally {
     submitButton.disabled = paymentPending;
-    submitButton.querySelector("span").textContent = window.i18n.t(SUBMIT_KEY);
+    submitButton.querySelector("span").textContent = window.i18n.t(submitKey());
   }
 });
 
 function resetOrderForm() {
   form.reset();
+  resetPromo();
   closeSteps();
   copies.value = MIN_ORDER;
   documentPages = null;
@@ -450,6 +460,70 @@ dropzone.addEventListener("drop", () => {
   setLinkStatus("");
 });
 
+// ---- Promo code -------------------------------------------------------------------------------------
+// The server decides: this only asks whether the code works, so the price and the button can change before ordering.
+const promoInput = document.querySelector("#promo-code");
+const promoApplyButton = document.querySelector("#promo-apply");
+const promoStatus = document.querySelector("#promo-status");
+
+function setPromoStatus(key, kind) {
+  promoStatus.dataset.i18n = key || "";
+  promoStatus.textContent = key ? window.i18n.t(key) : "";
+  promoStatus.className = `promo-status${kind ? ` ${kind}` : ""}`;
+  if (!key) delete promoStatus.dataset.i18n;
+}
+
+function setPromoApplied(applied) {
+  promoApplied = applied;
+  updatePriceSummary();
+  refreshSubmitLabel();
+}
+
+function resetPromo() {
+  setPromoApplied(false);
+  setPromoStatus("", "");
+}
+
+async function applyPromo() {
+  const code = promoInput.value.trim();
+  if (!code) {
+    resetPromo();
+    return;
+  }
+  promoApplyButton.disabled = true;
+  try {
+    const response = await fetch("/api/promo/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok) {
+      setPromoApplied(true);
+      setPromoStatus("promoOk", "ok");
+    } else {
+      setPromoApplied(false);
+      setPromoStatus(ERROR_KEYS[result.code] || "errGeneric", "error");
+    }
+  } catch (error) {
+    setPromoApplied(false);
+    setPromoStatus("errGeneric", "error");
+  } finally {
+    promoApplyButton.disabled = false;
+  }
+}
+
+if (promoInput) {
+  promoApplyButton.addEventListener("click", applyPromo);
+  promoInput.addEventListener("input", resetPromo);
+  promoInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      applyPromo();
+    }
+  });
+}
+
 // ---- Paying through Grandlivre ----------------------------------------------------------------------
 // The order is created when the customer presses the button; the server prices it and makes its own payment link.
 // "Payment reported" from the widget is only the customer's word: the page shows "paid" when the server says so,
@@ -468,11 +542,14 @@ let pollTimer = null;
 let widgetMounted = false;
 let shownState = null;
 
-if (PAY_MODE) {
-  // The language loader fills the button from this key, now and whenever the language changes.
-  submitButton.querySelector("span").dataset.i18n = SUBMIT_KEY;
-  submitButton.querySelector("span").textContent = window.i18n.t(SUBMIT_KEY);
+// The language loader fills the button from this key, now and whenever the language changes.
+function refreshSubmitLabel() {
+  const label = submitButton.querySelector("span");
+  label.dataset.i18n = submitKey();
+  label.textContent = window.i18n.t(submitKey());
 }
+
+if (PAY_MODE) refreshSubmitLabel();
 
 function savePending() {
   try {

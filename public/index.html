@@ -132,6 +132,12 @@
           <div class="price-summary" id="price-summary" data-step="2">
             <p class="price-rates" data-i18n="priceRatesNote">Black &amp; white: €0.50/page, €0.30/additional page after 10. Minimum order: 4 pages.</p>
             <p class="price-total"><span data-i18n="totalLabel">Total service</span>: <strong id="price-total-amount"></strong></p>
+            <div class="promo-row">
+              <label class="sr-only" for="promo-code" data-i18n="promoLabel">Promo code</label>
+              <input id="promo-code" name="promoCode" type="text" placeholder="Promo code" data-i18n-placeholder="promoLabel" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button type="button" class="promo-apply" id="promo-apply" data-i18n="promoApply">Apply</button>
+            </div>
+            <p class="promo-status" id="promo-status" aria-live="polite"></p>
           </div>
 
           <fieldset class="form-group email-group" data-step="3">

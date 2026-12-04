@@ -23,7 +23,7 @@ let ctx;
 let config;
 before(async () => {
   ctx = await startServer();
-  config = configFromEnv({ PRINT_SERVER: ctx.base, PRINT_AGENT_TOKEN: "agent-secret", PRINTER: "Brother", LP_COMMAND: fakeLp });
+  config = configFromEnv({ PRINT_SERVER: ctx.base, PRINT_AGENT_TOKEN: "agent-secret", PRINTER: "Brother", LP_COMMAND: fakeLp, PRINT_SEPARATOR: "off" });
 });
 after(() => {
   ctx.server.close();

@@ -11,6 +11,7 @@ import { downloadPdf, LinkError } from "./lib/fetch-pdf.js";
 import { amountMatches, closePayLink, createPayLink, fetchNotices, grandlivreConfig, linkMatches, nextPayState, verifySignature } from "./lib/grandlivre.js";
 import { CONVERTIBLE_EXTENSIONS, ConvertError, toPdf } from "./lib/convert.js";
 import { countPages } from "./lib/pagecount.js";
+import { PromoError, checkCode, dealConfig, initPromo, listRedemptions, recordPromoDeal, redeemCode, redemptionsText, releaseRedemption, sendPromoRedemptionRecord } from "./lib/promo.js";
 import { checkReceipt, describeReceipt } from "./lib/receipt.js";
 import { createPaperTray } from "./paper-tray.js";
 
@@ -117,7 +118,9 @@ for (const [column, type] of [
   ["paid_at", "TEXT"],
   ["shop_notified", "INTEGER DEFAULT 0"],
   ["confirmation_sent", "INTEGER DEFAULT 0"],
-  ["pages_known", "INTEGER"]
+  ["pages_known", "INTEGER"],
+  ["list_price_cents", "INTEGER"],
+  ["promo_code", "TEXT"]
 ]) {
   if (!orderColumns.includes(column)) {
     db.exec(`ALTER TABLE orders ADD COLUMN ${column} ${type}`);
@@ -157,6 +160,25 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )
 `);
+
+initPromo(db);
+
+// One email per step and order. A step is claimed before its email is sent, so tapping a button twice, or two
+// taps at once, cannot send it twice; if sending fails the claim is given back so the tap can be repeated.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS order_notices (
+    order_code TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (order_code, kind)
+  )
+`);
+function claimNotice(orderCode, kind) {
+  return db.prepare("INSERT OR IGNORE INTO order_notices (order_code, kind) VALUES (?, ?)").run(orderCode, kind).changes === 1;
+}
+function releaseNotice(orderCode, kind) {
+  db.prepare("DELETE FROM order_notices WHERE order_code = ? AND kind = ?").run(orderCode, kind);
+}
 
 function sqlTimestamp(date) {
   return date.toISOString().slice(0, 19).replace("T", " ");
@@ -209,6 +231,7 @@ const allowOrderGlobally = createRateLimiter({
 });
 const allowLinkCheckFromIp = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.LINK_CHECK_RATE_LIMIT) || 10 });
 const allowLinkCheckGlobally = createRateLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 1000 });
+const allowPromoCheckFromIp = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.PROMO_CHECK_RATE_LIMIT) || 15 });
 const allowVisitFromIp = createRateLimiter({ windowMs: 30 * 60 * 1000, max: 1 });
 
 function orderRateLimit(req, _res, next) {
@@ -511,7 +534,7 @@ const ORDER_STATUSES = {
   delivery: {
     label: "Delivery",
     subject: (orderCode) => `Your print order ${orderCode} is out for delivery`,
-    body: (orderCode) => [`Your order ${orderCode} is on its way to you.`, ``, AUTOMATED_NOTE].join("\n")
+    body: (orderCode) => [`Our courier is bringing your order ${orderCode} to the Student Lounge (football tables), main building, ground floor, Campus Kirchberg.`, ``, AUTOMATED_NOTE].join("\n")
   },
   ready: {
     label: "Order ready",
@@ -598,6 +621,10 @@ async function completeReadyRequest(chatId, photo) {
     await notifyAdmin(`${orderCode}: ${contact.error}`);
     return;
   }
+  if (!claimNotice(orderCode, "ready")) {
+    await notifyAdmin(`${orderCode}: the client was already told the order is ready.`);
+    return;
+  }
   try {
     const photoBuffer = photo ? await downloadTelegramFile(photo.file_id) : null;
     await sendReadyEmail(contact.email, orderCode, photoBuffer);
@@ -609,6 +636,7 @@ async function completeReadyRequest(chatId, photo) {
         : `⚠️ Customer details are deleted, but Telegram would not delete the order message — remove it from this chat by hand.`)
     );
   } catch (error) {
+    releaseNotice(orderCode, "ready");
     console.error("Could not send ready email:", error);
     await notifyAdmin(`Failed to send the "ready" email for ${orderCode} — tap "Order ready" again to retry.`);
   }
@@ -668,6 +696,11 @@ async function handleStatusButton(callbackQuery, chatId) {
   }
   if (!Object.hasOwn(ORDER_STATUSES, action) || !orderCode) return;
   const status = ORDER_STATUSES[action];
+  if (action === "printing") {
+    // The client path has four steps and "printing" is not one of them: no email, just an acknowledgement.
+    await answerTelegramCallback(callbackQuery.id, "🖨 Noted. The client gets no email for this step.");
+    return;
+  }
 
   const contact = findOrderContact(orderCode);
   if (contact.error) {
@@ -689,6 +722,10 @@ async function handleStatusButton(callbackQuery, chatId) {
     return;
   }
 
+  if (!claimNotice(orderCode, action)) {
+    await answerTelegramCallback(callbackQuery.id, `Already sent: the client was told "${status.label}".`);
+    return;
+  }
   try {
     await makeTransporter().sendMail({
       from: mailFrom(),
@@ -698,6 +735,7 @@ async function handleStatusButton(callbackQuery, chatId) {
     });
     await answerTelegramCallback(callbackQuery.id, `✅ Client notified: ${status.label}`);
   } catch (error) {
+    releaseNotice(orderCode, action);
     console.error("Could not send status email:", error);
     await answerTelegramCallback(callbackQuery.id, "Failed to notify client — check server logs.");
   }
@@ -731,6 +769,10 @@ async function handleTelegramUpdate(update) {
   const paperCommand = /^\/paper(?:\s+(\S+))?$/.exec(command);
   if (paperCommand) {
     await notifyAdmin(handlePaperCommand(paperCommand[1]));
+    return;
+  }
+  if (command === "/promos") {
+    await notifyAdmin(redemptionsText(listRedemptions(db, 1000)));
     return;
   }
   if (command === "/stats") {
@@ -961,6 +1003,8 @@ function validateOrder(body, resumeFile, paymentProofFile, pageInfo = { pages: n
     totalPages,
     printMode,
     priceCents: priceCents(totalPages, printMode),
+    listPriceCents: priceCents(totalPages, printMode),
+    promoCode: null,
     originalName: decodeFilename(resumeFile.originalname),
     storedName: resumeFile.filename,
     paymentProofName: paymentProofFile ? paymentProofFile.filename : null,
@@ -971,8 +1015,8 @@ function validateOrder(body, resumeFile, paymentProofFile, pageInfo = { pages: n
 }
 
 const insertOrderStatement = db.prepare(`
-  INSERT INTO orders (order_code, customer_email, phone, location, copies, pages, price_cents, print_mode, original_name, stored_name, payment_proof_name, pay_state, pay_state_at, status_key, pages_known)
-  VALUES (@orderCode, @customerEmail, @phone, @location, @copies, @pages, @priceCents, @printMode, @originalName, @storedName, @paymentProofName, @payState, @payStateAt, @statusKey, @pagesKnown)
+  INSERT INTO orders (order_code, customer_email, phone, location, copies, pages, price_cents, print_mode, original_name, stored_name, payment_proof_name, pay_state, pay_state_at, status_key, pages_known, list_price_cents, promo_code)
+  VALUES (@orderCode, @customerEmail, @phone, @location, @copies, @pages, @priceCents, @printMode, @originalName, @storedName, @paymentProofName, @payState, @payStateAt, @statusKey, @pagesKnown, @listPriceCents, @promoCode)
 `);
 
 function saveOrder(order) {
@@ -1061,7 +1105,7 @@ async function sendOrderToTelegram(order, resumeFile, paymentProofFile) {
         ...(printAgentEnabled() ? [[{ text: "🖨 Print on printer", callback_data: `print:${order.orderCode}` }]] : []),
         ...(order.grandlivre ? [[{ text: "💶 Check payment", callback_data: `paycheck:${order.orderCode}` }]] : []),
         [
-          { text: "🖨 Printing", callback_data: `printing:${order.orderCode}` },
+          { text: "🖨 Printing (no email)", callback_data: `printing:${order.orderCode}` },
           { text: "🚚 Delivery", callback_data: `delivery:${order.orderCode}` }
         ],
         [{ text: "✅ Order ready", callback_data: `ready:${order.orderCode}` }]
@@ -1097,6 +1141,54 @@ async function sendCustomerConfirmation(order) {
 }
 
 // The order counts as received once the shop has it through at least one channel.
+// Saves the order and, for a promo order, uses the code in the same transaction: if the code was used up in the
+// meantime the order is not saved either. Returns the redemption record (or null).
+function saveOrderWithPromo(order) {
+  return db.transaction(() => {
+    saveOrder(order);
+    if (!order.promoCode) return null;
+    const record = redeemCode(db, order.promoCode, { orderCode: order.orderCode, listPriceCents: order.listPriceCents });
+    db.prepare("UPDATE orders SET paid_at = ? WHERE order_code = ?").run(order.payStateAt, order.orderCode);
+    return record;
+  })();
+}
+
+// A valid promo makes the order free: the server's price becomes 0, the payment step is skipped, and the order
+// is marked "paid by promo". The list price stays on the order for the records. Nothing is spent yet.
+function applyPromo(order, rawCode) {
+  let found;
+  try {
+    found = checkCode(db, rawCode);
+  } catch (error) {
+    if (error instanceof PromoError) throw new UserError(`promo_${error.reason}`, error.message);
+    throw error;
+  }
+  order.promoCode = found.code;
+  order.listPriceCents = order.priceCents;
+  order.priceCents = 0;
+  order.payState = "paid_by_promo";
+  order.paymentKnown = true;
+  order.payStateAt = sqlTimestamp(new Date());
+  order.paymentLine = `Payment: 🎟 paid by promo ${found.code}${found.person ? ` (${found.person})` : ""} — list price ${formatPrice(order.listPriceCents)}, discount 100%`;
+}
+
+// After the answer is sent: record the redemption in Grandlivre. Neither step can fail the order.
+async function afterPromoRedeemed(record) {
+  let dealStatus = "failed";
+  try {
+    dealStatus = await recordPromoDeal(dealConfig(), record);
+  } catch (error) {
+    console.error(`Promo ${record.code}: Grandlivre deal failed:`, error.message);
+  }
+  db.prepare("UPDATE promo_redemptions SET deal_status = ? WHERE order_code = ?").run(dealStatus, record.orderCode);
+  try {
+    const sent = await sendPromoRedemptionRecord(record);
+    if (!sent?.sent && sent?.reason !== "not configured yet") console.error(`Promo ${record.code}: record not sent: ${sent?.reason}`);
+  } catch (error) {
+    console.error(`Promo ${record.code}: record hook failed:`, error.message);
+  }
+}
+
 // Telegram carries the files; email is a plain notice unless Telegram could not be used.
 async function notifyShop(order, resumeFile, paymentProofFile) {
   let telegramMessages = null;
@@ -1162,6 +1254,20 @@ app.post("/api/check-link", linkCheckRateLimit, express.json({ limit: "4kb" }), 
   }
 });
 
+// Lets the page tell the visitor, before they order, whether a promo code works. Nothing is used up.
+app.post("/api/promo/check", express.json({ limit: "1kb" }), (req, res, next) => {
+  if (!allowPromoCheckFromIp(req.ip)) {
+    next(new UserError("too_many_requests", "Too many requests. Please try again in a few minutes.", 429));
+    return;
+  }
+  try {
+    checkCode(db, req.body?.code);
+    res.set("Cache-Control", "no-store").json({ ok: true });
+  } catch (error) {
+    next(error instanceof PromoError ? new UserError(`promo_${error.reason}`, error.message) : error);
+  }
+});
+
 app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
   let resumeFile = req.files?.resume?.[0];
   const resumeUrl = String(req.body?.resumeUrl || "").trim();
@@ -1173,6 +1279,7 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
   };
 
   let order;
+  let redemption = null;
   try {
     if (resumeFile && resumeUrl) {
       throw new UserError("resume_conflict", "Attach a file or paste a link, not both.");
@@ -1192,21 +1299,25 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
     if (!isConfigured()) {
       throw new UserError("unavailable", "Ordering is temporarily unavailable. Please try again later.", 503);
     }
-    if (grandlivre()) {
+    const promoCode = String(req.body?.promoCode || "").trim();
+    if (promoCode) {
+      applyPromo(order, promoCode);
+    } else if (grandlivre()) {
       // Nothing is sent to the shop until the customer reports paying; the price below is the server's own.
       order.payState = "awaiting_payment";
       order.payStateAt = sqlTimestamp(new Date());
       order.statusKey = crypto.randomBytes(16).toString("hex");
     }
-    saveOrder(order);
+    redemption = saveOrderWithPromo(order);
   } catch (error) {
+    if (error instanceof PromoError) error = new UserError(`promo_${error.reason}`, error.message);
     removeUploads();
     next(error);
     return;
   }
 
-  let orderMode = "legacy";
-  if (order.payState) {
+  let orderMode = order.promoCode ? "promo" : "legacy";
+  if (order.payState && !order.promoCode) {
     let link = null;
     try {
       link = await ensurePayLink(order.orderCode);
@@ -1243,6 +1354,7 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
 
   const received = await notifyShop(order, resumeFile, paymentProofFile);
   if (!received) {
+    releaseRedemption(db, order.orderCode);
     db.prepare("DELETE FROM orders WHERE order_code = ?").run(order.orderCode);
     removeUploads();
     next(new UserError("delivery_failed", "We couldn't send your order right now. Please try again in a few minutes.", 502));
@@ -1253,9 +1365,20 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
   // while it waits for the print button when a printer is connected.
   removeUploads({ keepResume: printAgentEnabled() && isTelegramConfigured() });
 
-  sendCustomerConfirmation(order).catch((error) => {
-    console.error(`Order ${order.orderCode}: customer confirmation failed:`, error.message);
-  });
+  if (order.promoCode) {
+    // Step 2 of the client path for a free order: one email saying it is paid (by promo) and being printed.
+    sendPaymentEmail({ customer_email: order.customerEmail }, `Order confirmed — print order ${order.orderCode}`, [
+      `Thanks — your promo code was accepted, so this order is free.`,
+      `Order: ${order.orderCode}`,
+      `Printing: ${describeOrder(order)}`,
+      `We'll let you know when it is ready.`
+    ]).catch((error) => console.error(`Order ${order.orderCode}: confirmation failed:`, error.message));
+  } else {
+    sendCustomerConfirmation(order).catch((error) => {
+      console.error(`Order ${order.orderCode}: customer confirmation failed:`, error.message);
+    });
+  }
+  if (redemption) afterPromoRedeemed(redemption).catch((error) => console.error(`Promo ${redemption.code}:`, error.message));
 
   res.status(201).json({
     mode: orderMode,
@@ -1336,7 +1459,7 @@ function applyPaymentEvent(evt, source = "webhook") {
       return { result, row, evt, state, ...extra };
     };
 
-    if (["expired", "cancelled", "manual_payment"].includes(row.pay_state)) return finish("order_closed");
+    if (["expired", "cancelled", "manual_payment", "paid_by_promo"].includes(row.pay_state)) return finish("order_closed");
 
     const consistent = linkMatches(evt.link, row) && amountMatches(evt.amount, evt.currency, row.price_cents);
     if (!consistent) {
@@ -1499,6 +1622,7 @@ const CUSTOMER_PAY_STATES = {
   payment_problem: "problem",
   payment_mismatch: "problem",
   manual_payment: "manual",
+  paid_by_promo: "paid",
   expired: "expired",
   cancelled: "expired"
 };
@@ -1616,7 +1740,7 @@ app.get("/api/agent/next", requireAgent, async (_req, res) => {
 
   for (;;) {
     const job = db.prepare(`
-      SELECT order_code, stored_name, original_name, copies FROM orders
+      SELECT order_code, stored_name, original_name, copies, pages FROM orders
       WHERE print_status = 'queued' ORDER BY id LIMIT 1
     `).get();
     if (!job) {
@@ -1633,6 +1757,7 @@ app.get("/api/agent/next", requireAgent, async (_req, res) => {
     res.json({
       orderCode: job.order_code,
       copies: job.copies,
+      pages: job.pages || null,
       extension: path.extname(job.stored_name).toLowerCase()
     });
     return;
@@ -1662,7 +1787,9 @@ app.post("/api/agent/jobs/:orderCode/done", requireAgent, express.json({ limit: 
     db.prepare("UPDATE orders SET print_status = 'printed' WHERE order_code = ?").run(job.order_code);
     await notifyAdmin(`🖨 Sent to the printer: ${job.order_code}. Tap "Order ready" once the customer has it.`);
     const used = db.prepare("SELECT copies, pages FROM orders WHERE order_code = ?").get(job.order_code);
-    const paperAlert = paperTray.use(used.copies * (used.pages || 1));
+    // The agent says when it also printed a separator sheet, which uses paper too.
+    const extraSheets = Number.isInteger(req.body.extraSheets) && req.body.extraSheets > 0 ? Math.min(req.body.extraSheets, 5) : 0;
+    const paperAlert = paperTray.use(used.copies * (used.pages || 1) + extraSheets);
     if (paperAlert === "empty") await notifyAdmin("📄 The tray should be empty now. Load paper and send /paper <sheets>.");
     else if (paperAlert) await notifyAdmin(`📄 ${describePaper()}. Time to think about refilling.`);
   } else {

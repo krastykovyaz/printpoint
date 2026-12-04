@@ -206,3 +206,11 @@ form.is-resumed > fieldset, form.is-resumed > .form-row, form.is-resumed > .pric
 .offline-notice { margin: 0 0 16px; padding: 12px 14px; border: 1px solid #f1b7b2; border-left: 4px solid #d93a2f; border-radius: 8px; background: #fdeceb; color: #7d1f19; font-weight: 600; line-height: 1.45; }
 .offline-notice[hidden] { display: none; }
 .pay-panel .offline-notice { margin: 4px 0 14px; }
+
+.promo-row { display: flex; gap: 8px; margin-top: 12px; }
+.promo-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.promo-apply { padding: 0 16px; border: 1px solid var(--ink, #1c1c1c); border-radius: 8px; background: transparent; color: var(--ink, #1c1c1c); font: inherit; cursor: pointer; }
+.promo-apply:disabled { opacity: 0.5; cursor: default; }
+.promo-status { min-height: 1.2em; margin: 6px 0 0; font-size: 14px; }
+.promo-status.ok { color: #1a7f37; }
+.promo-status.error { color: #b42318; }

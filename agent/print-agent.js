@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { separatorPdf } from "./separator.js";
 
 const run = promisify(execFile);
 const PRINTABLE = new Set([".pdf", ".doc", ".docx"]);
@@ -21,7 +22,9 @@ export function configFromEnv(env = process.env) {
     ipptoolCommand: env.IPPTOOL_COMMAND || "ipptool",
     statusSeconds: env.STATUS_SECONDS === undefined ? 60 : Number(env.STATUS_SECONDS),
     lpOptions: (env.LP_OPTIONS ?? "-o print-color-mode=monochrome").split(/\s+/).filter(Boolean),
-    pollSeconds: Number(env.POLL_SECONDS) || 5
+    pollSeconds: Number(env.POLL_SECONDS) || 5,
+    // A sheet with the order code is printed in front of every order; PRINT_SEPARATOR=off turns it off.
+    separator: String(env.PRINT_SEPARATOR || "on").toLowerCase() !== "off"
   };
 }
 
@@ -98,9 +101,14 @@ export async function runOnce(config) {
     fs.writeFileSync(file, Buffer.from(await download.arrayBuffer()));
     if (job.extension !== ".pdf") file = await toPdf(config, file, dir);
 
-    const args = [...(config.printer ? ["-d", config.printer] : []), "-n", String(job.copies), ...config.lpOptions, file];
-    await run(config.lpCommand, args, { timeout: 60_000 });
-    await report(config, job.orderCode, { ok: true });
+    const printerArgs = config.printer ? ["-d", config.printer] : [];
+    if (config.separator) {
+      const sheet = path.join(dir, "separator.pdf");
+      fs.writeFileSync(sheet, separatorPdf({ orderCode: job.orderCode, copies: job.copies, pages: job.pages }));
+      await run(config.lpCommand, [...printerArgs, "-n", "1", ...config.lpOptions, sheet], { timeout: 60_000 });
+    }
+    await run(config.lpCommand, [...printerArgs, "-n", String(job.copies), ...config.lpOptions, file], { timeout: 60_000 });
+    await report(config, job.orderCode, { ok: true, extraSheets: config.separator ? 1 : 0 });
     return "printed";
   } catch (error) {
     await report(config, job.orderCode, { ok: false, error: error.stderr?.trim() || error.message }).catch(() => {});
