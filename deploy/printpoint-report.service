@@ -1,0 +1,8 @@
+[Unit]
+Description=Print CV evening report to Telegram
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/printpoint
+ExecStart=/usr/bin/node scripts/daily-report.js

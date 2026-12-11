@@ -1800,6 +1800,17 @@ app.post("/api/agent/jobs/:orderCode/done", requireAgent, express.json({ limit: 
   res.sendStatus(204);
 });
 
+// The last report from the print agent is also kept in the database, so the evening report (a separate
+// process) can say how much toner is left. Only the state and the supply levels are kept.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS printer_last_status (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    received_at INTEGER NOT NULL,
+    state TEXT,
+    markers TEXT
+  )
+`);
+
 app.post("/api/agent/status", requireAgent, express.json({ limit: "10kb" }), (req, res) => {
   const body = req.body || {};
   printerStatus = {
@@ -1815,6 +1826,10 @@ app.post("/api/agent/status", requireAgent, express.json({ limit: "10kb" }), (re
     })),
     media: (Array.isArray(body.media) ? body.media : []).slice(0, 6).map((size) => cleanText(size, 30)).filter(Boolean)
   };
+  db.prepare(`
+    INSERT INTO printer_last_status (id, received_at, state, markers) VALUES (1, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET received_at = excluded.received_at, state = excluded.state, markers = excluded.markers
+  `).run(printerStatus.receivedAt, printerStatus.state, JSON.stringify(printerStatus.markers));
   res.sendStatus(204);
 });
 
