@@ -51,61 +51,21 @@
           <h2 id="form-title">Print CV</h2>
         </div>
 
-        <section class="pickup-card" aria-labelledby="pickup-title">
-          <div class="printer-location">
-            <img src="/printer-location.jpg" width="900" height="686" loading="lazy" alt="The printer on a blue chair next to the foosball table" data-i18n-alt="locationPhotoAlt" />
-            <div>
-              <p class="printer-status" id="printer-status" data-state="checking" role="status" aria-live="polite"><span class="printer-status-dot" aria-hidden="true"></span><span id="printer-status-text" data-i18n="printerChecking">Checking printer…</span></p>
-              <h3 class="printer-location-title" id="pickup-title" data-i18n="printerWhereTitle">📍 Pickup point: Student Lounge (football tables)</h3>
-              <p class="printer-location-sub" data-i18n="printerWhereText">Main building, ground floor · Campus Kirchberg, University of Luxembourg</p>
-              <a href="https://www.google.com/maps/search/?api=1&amp;query=University+of+Luxembourg+Campus+Kirchberg" target="_blank" rel="noopener noreferrer" data-i18n="printerWhereMap">Open in Maps →</a>
-            </div>
-          </div>
-          <svg class="pickup-map" viewBox="0 0 560 280" role="img" aria-labelledby="pickup-map-title">
-            <title id="pickup-map-title" data-i18n="mapAlt">Ground floor map: from the main entrance walk in, keep right at the pillar to the Student Lounge with the football tables</title>
-            <rect class="map-wall" x="10" y="10" width="540" height="225" rx="3" />
-            <text class="map-floor" x="28" y="36" data-i18n="mapGroundFloor">GROUND FLOOR</text>
-            <rect class="map-board" x="30" y="66" width="9" height="22" />
-            <rect class="map-board" x="30" y="96" width="9" height="22" />
-            <rect class="map-board" x="30" y="126" width="9" height="22" />
-            <text class="map-small" x="48" y="102" data-i18n="mapNoticeBoards">notice boards</text>
-            <rect class="map-pillar" x="318" y="70" width="16" height="16" />
-            <text class="map-small map-end" x="310" y="76" data-i18n="mapPillar1">pillar with</text>
-            <text class="map-small map-end" x="310" y="90" data-i18n="mapPillar2">“Student Lounge” sign</text>
-            <rect class="map-lounge" x="376" y="40" width="166" height="186" />
-            <text class="map-lounge-name" x="459" y="78" data-i18n="mapLounge">STUDENT LOUNGE</text>
-            <text class="map-label" x="459" y="112" data-i18n="mapFootball">⚽ football tables</text>
-            <circle class="map-sign" cx="459" cy="160" r="16" />
-            <path class="map-sign-arrow" d="M459 169 V152 M452 158 L459 151 L466 158" />
-            <text class="map-sign-label" x="459" y="198" data-i18n="mapPrintSign">Print CV sign</text>
-            <path class="map-route" d="M190 236 V140 H352" />
-            <path class="map-route-head" d="M350 130 L368 140 L350 150 Z" />
-            <text class="map-walk" x="356" y="124" data-i18n="mapWalk">walk in, keep right</text>
-            <line class="map-door" x1="146" y1="235" x2="234" y2="235" />
-            <text class="map-entrance" x="190" y="262" data-i18n="mapEntrance">MAIN ENTRANCE (glass doors)</text>
-          </svg>
-          <p class="pickup-directions" data-i18n="printerWhereDirections">Go in through the glass doors of the main entrance, walk past the notice boards on your left and turn right at the pillar with the “Student Lounge” sign. The printer is by the football tables, under the Print CV sign.</p>
-        </section>
-
         <form id="order-form" novalidate>
           <fieldset class="form-group">
             <legend data-i18n="step1">1. Attach your resume</legend>
             <a class="no-cv-link" href="https://tsech.online/?mode=cv&lang=en" target="_blank" rel="noopener noreferrer" data-i18n="noCvLink">Don't have a resume yet? Create one here →</a>
-            <label class="dropzone" id="dropzone" for="resume">
-              <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.pages,.ppt,.pptx,.pps,.ppsx,.odp,.key,.xls,.xlsx,.ods,.csv,.md,.markdown,.epub,.djvu,.jpg,.jpeg,.png,.webp,.heic" />
-              <span class="upload-icon" aria-hidden="true">↑</span>
-              <span class="upload-title" data-i18n="uploadTitle">Choose a file or drag it here</span>
-              <span class="upload-note" data-i18n="uploadNote">PDF, Word, PowerPoint, Excel, Pages, DjVu, Markdown, EPUB, TXT, photos… · max 10 MB</span>
-            </label>
-            <p class="file-name" id="file-name" aria-live="polite"></p>
-            <div class="link-row">
-              <label class="link-label" for="resume-url" data-i18n="linkLabel">Or paste a direct link to a PDF</label>
-              <div class="link-field">
-                <input id="resume-url" name="resumeUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="https://example.com/my-cv.pdf" />
-                <button class="link-check" id="check-link" type="button" data-i18n="linkCheck">Check</button>
-              </div>
-              <p class="link-status" id="link-status" aria-live="polite"></p>
+            <div class="attach-field">
+              <input id="resume-url" name="resumeUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="Paste a PDF link or choose a file →" data-i18n-placeholder="attachPlaceholder" />
+              <label class="dropzone" id="dropzone" for="resume">
+                <input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.pages,.ppt,.pptx,.pps,.ppsx,.odp,.key,.xls,.xlsx,.ods,.csv,.md,.markdown,.epub,.djvu,.jpg,.jpeg,.png,.webp,.heic" />
+                <span class="upload-title" data-i18n="chooseFile">Choose file</span>
+              </label>
             </div>
+            <p class="field-note" id="format-hint" data-i18n="uploadNote" hidden>PDF, Word, PowerPoint, Excel, Pages, DjVu, Markdown, EPUB, TXT, photos… · max 10 MB</p>
+            <p class="file-name" id="file-name" aria-live="polite"></p>
+            <p class="link-status" id="link-status" aria-live="polite"></p>
+            <button class="link-check" id="check-link" type="button" hidden data-i18n="linkCheck">Check</button>
           </fieldset>
 
           <div class="form-row" data-step="2">
@@ -140,6 +100,12 @@
             <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" maxlength="254" required />
             <p data-i18n="emailNote">We’ll email a confirmation to this address.</p>
 
+            <div class="field-point promo-field">
+              <label for="promo" data-i18n="promoLabel">Event code (optional)</label>
+              <input id="promo" name="promo" type="text" placeholder="Event code" data-i18n-placeholder="promoPlaceholder" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" />
+              <p data-i18n="promoNote">At the event? Type the code from the table sign, or scan its QR code, and your printing is free.</p>
+            </div>
+
             <div class="field-point" data-step="4">
               <label class="sr-only" for="phone" data-i18n="phoneLabel">Phone number (optional)</label>
               <input id="phone" name="phone" type="tel" placeholder="+352 621 234 567" autocomplete="tel" maxlength="40" />
@@ -162,6 +128,44 @@
               </button>
               <p class="location-share-status" id="location-share-status" aria-live="polite"></p>
             </div>
+            <section class="pickup-card" aria-labelledby="pickup-title" data-step="5">
+              <div class="printer-location">
+                <img src="/printer-location.jpg" width="900" height="686" loading="lazy" alt="The printer on a blue chair next to the foosball table" data-i18n-alt="locationPhotoAlt" />
+                <div>
+                  <p class="printer-status" id="printer-status" data-state="checking" role="status" aria-live="polite"><span class="printer-status-dot" aria-hidden="true"></span><span id="printer-status-text" data-i18n="printerChecking">Checking printer…</span></p>
+                  <h3 class="printer-location-title" id="pickup-title" data-i18n="printerWhereTitle">📍 Pickup point: Student Lounge</h3>
+                  <p class="printer-location-sub" data-i18n="printerWhereText">Main building, ground floor · Campus Kirchberg, University of Luxembourg</p>
+                  <a href="https://www.google.com/maps/search/?api=1&amp;query=University+of+Luxembourg+Campus+Kirchberg" target="_blank" rel="noopener noreferrer" data-i18n="printerWhereMap">Open in Maps →</a>
+                </div>
+              </div>
+              <details class="pickup-more">
+                <summary data-i18n="pickupShowMap">Show the map and directions</summary>
+              <svg class="pickup-map" viewBox="0 0 560 280" role="img" aria-labelledby="pickup-map-title">
+                <title id="pickup-map-title" data-i18n="mapAlt">Ground floor map: from the main entrance walk in, keep right at the pillar to the Student Lounge with the football tables</title>
+                <rect class="map-wall" x="10" y="10" width="540" height="225" rx="3" />
+                <text class="map-floor" x="28" y="36" data-i18n="mapGroundFloor">GROUND FLOOR</text>
+                <rect class="map-board" x="30" y="66" width="9" height="22" />
+                <rect class="map-board" x="30" y="96" width="9" height="22" />
+                <rect class="map-board" x="30" y="126" width="9" height="22" />
+                <text class="map-small" x="48" y="102" data-i18n="mapNoticeBoards">notice boards</text>
+                <rect class="map-pillar" x="318" y="70" width="16" height="16" />
+                <text class="map-small map-end" x="310" y="76" data-i18n="mapPillar1">pillar with</text>
+                <text class="map-small map-end" x="310" y="90" data-i18n="mapPillar2">“Student Lounge” sign</text>
+                <rect class="map-lounge" x="376" y="40" width="166" height="186" />
+                <text class="map-lounge-name" x="459" y="78" data-i18n="mapLounge">STUDENT LOUNGE</text>
+                <text class="map-label" x="459" y="112" data-i18n="mapFootball">⚽ football tables</text>
+                <circle class="map-sign" cx="459" cy="160" r="16" />
+                <path class="map-sign-arrow" d="M459 169 V152 M452 158 L459 151 L466 158" />
+                <text class="map-sign-label" x="459" y="198" data-i18n="mapPrintSign">Print CV sign</text>
+                <path class="map-route" d="M190 236 V140 H352" />
+                <path class="map-route-head" d="M350 130 L368 140 L350 150 Z" />
+                <text class="map-walk" x="356" y="124" data-i18n="mapWalk">walk in, keep right</text>
+                <line class="map-door" x1="146" y1="235" x2="234" y2="235" />
+                <text class="map-entrance" x="190" y="262" data-i18n="mapEntrance">MAIN ENTRANCE (glass doors)</text>
+              </svg>
+              <p class="pickup-directions" data-i18n="printerWhereDirections">Go in through the glass doors of the main entrance, walk past the notice boards on your left and turn right at the pillar with the “Student Lounge” sign. The printer is by the football tables, under the Print CV sign.</p>
+              </details>
+            </section>
           </fieldset>
 
           <div class="modal-overlay" id="payment-proof-overlay" hidden>
@@ -178,7 +182,6 @@
             </div>
           </div>
 
-          <p class="offline-notice" id="offline-notice-form" role="alert" data-i18n="offlineNoticeForm" hidden>⚠️ The printer is not online right now. Leave your phone number and your room in the contact details above, and we will contact you and bring the order to your room. Otherwise, come to us later to pick it up.</p>
           <button class="submit-button" id="submit-button" type="submit" data-step="6">
             <span data-i18n="submit">Send print request</span><span aria-hidden="true">→</span>
           </button>
@@ -187,12 +190,12 @@
           <section class="pay-panel" id="pay-panel" hidden>
             <p class="pay-title" id="pay-title"></p>
             <p class="pay-status" id="pay-status" aria-live="polite"></p>
-            <p class="offline-notice" id="offline-notice-pay" role="alert" data-i18n="offlineNoticePay" hidden>⚠️ The printer is not online right now. You can still pay: we will print your order as soon as it is back. If you left your phone number and room, we will contact you and bring the order to your room; otherwise, come to us later to pick it up.</p>
+            <p class="offline-notice" id="offline-notice-pay" role="alert" data-i18n="offlineNoticePay" hidden>⚠️ The printer is not online right now. You can still pay: we will print your order and bring the order.</p>
             <div class="pay-widget" id="pay-widget"></div>
             <a class="payment-link" id="pay-fallback-link" href="https://revolut.me/kovyaz" target="_blank" rel="noopener noreferrer" hidden>Revolut</a>
-            <button type="button" class="pay-restart" id="pay-restart" data-i18n="payStartOver" hidden>Start a new order</button>
+            <button type="button" class="pay-restart" id="pay-restart" data-i18n="payStartOver" hidden>Cancel this order</button>
           </section>
-          <p class="privacy-note" data-i18n="privacyNote">We use your file and contact details only to print your order, and delete them as soon as it is ready.</p>
+          <p class="privacy-note" data-i18n="privacyNote">We don't keep your data: your file and contact details are deleted as soon as your order is ready.</p>
         </form>
       </section>
     </main>

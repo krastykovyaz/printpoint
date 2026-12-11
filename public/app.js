@@ -8,6 +8,48 @@ try {
   // Visit tracking is best-effort; never let it block the page.
 }
 
+// Anonymous funnel: which step of the order a visitor reaches. The id lives only in this page load (nothing is
+// stored on the visitor's device), and the server keeps no address with it. Your own devices are marked once by
+// opening the site with ?owner=1 (and unmarked with ?owner=0), so the report can leave them out.
+const visitId = (() => {
+  try {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  } catch (error) {
+    // fall through
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+})();
+let isOwnerDevice = false;
+try {
+  const ownerParam = new URLSearchParams(window.location.search).get("owner");
+  if (ownerParam === "1") localStorage.setItem("pp_owner", "1");
+  if (ownerParam === "0") localStorage.removeItem("pp_owner");
+  isOwnerDevice = localStorage.getItem("pp_owner") === "1";
+} catch (error) {
+  // Storage can be blocked; then the device simply counts as a visitor.
+}
+const trackedSteps = new Set();
+// ?demo=pay walks through the payment steps with a made-up order: nothing is sent, charged or printed.
+const DEMO_PAY = new URLSearchParams(location.search).get("demo") === "pay";
+
+function track(step, detail = "") {
+  if (DEMO_PAY) return;
+  try {
+    const key = `${step}|${detail}`;
+    if (trackedSteps.has(key)) return;
+    trackedSteps.add(key);
+    fetch("/api/track-step", {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visit: visitId, step, detail: String(detail).slice(0, 40), owner: isOwnerDevice })
+    }).catch(() => {});
+  } catch (error) {
+    // Best-effort; never let it block the page.
+  }
+}
+track("visit");
+
 const form = document.querySelector("#order-form");
 const fileInput = document.querySelector("#resume");
 const dropzone = document.querySelector("#dropzone");
@@ -43,6 +85,10 @@ let documentPages = null;
 let pageCountRequest = 0;
 copies.min = MIN_ORDER;
 copies.value = MIN_ORDER;
+// Event code from the QR link (?promo=...). It only counts once the server says it is still valid.
+const promoCode = new URLSearchParams(window.location.search).get("promo") || "";
+let promoValid = false;
+
 const REVOLUT_TAG = "kovyaz";
 // The server publishes its price rules (in cents) in the page head; it records the same price on the order.
 const PRICE_RULES = (() => {
@@ -74,6 +120,63 @@ const ERROR_KEYS = {
   server_error: "errGeneric"
 };
 
+// The event code can come from the QR link or be typed. The server says whether it still works; the price shows free only then.
+const promoInput = document.querySelector("#promo");
+const promoBanner = document.createElement("p");
+promoBanner.className = "promo-banner";
+promoBanner.setAttribute("role", "status");
+promoBanner.hidden = true;
+form.before(promoBanner);
+let promoTimer = null;
+let promoRequest = 0;
+
+function checkPromo() {
+  const code = (promoInput?.value || "").trim();
+  const request = ++promoRequest;
+  if (!code) {
+    promoValid = false;
+    promoBanner.hidden = true;
+    updatePriceSummary();
+    return;
+  }
+  fetch(`/api/promo?code=${encodeURIComponent(code)}`, { cache: "no-store" })
+    .then((response) => response.json())
+    .then((data) => {
+      if (request !== promoRequest) return;
+      promoValid = Boolean(data.valid);
+      // A code that does not work shows no message at all; only a working code is confirmed.
+      promoBanner.textContent = promoValid ? window.i18n.t("promoApplied") : "";
+      promoBanner.classList.remove("promo-bad");
+      promoBanner.hidden = !promoValid;
+      updatePriceSummary();
+    })
+    .catch(() => {});
+}
+
+if (promoInput && document.querySelector('meta[name="event-mode"]')) {
+  // At the event there is no payment: the code is the only way to order.
+  promoInput.required = true;
+  const promoLabel = document.querySelector('label[for="promo"]');
+  if (promoLabel) { promoLabel.dataset.i18n = "promoLabelRequired"; promoLabel.textContent = window.i18n.t("promoLabelRequired"); }
+}
+
+const promoOpenNow = Boolean(document.querySelector('meta[name="promo-open"]'));
+if (promoInput && !promoOpenNow) {
+  // No event code works right now: hide the field and keep it out of the order.
+  promoInput.value = "";
+  promoInput.disabled = true;
+  promoInput.closest(".promo-field")?.setAttribute("hidden", "");
+}
+
+if (promoInput && promoOpenNow) {
+  if (promoCode) promoInput.value = promoCode;
+  promoInput.addEventListener("input", () => {
+    clearTimeout(promoTimer);
+    promoTimer = setTimeout(checkPromo, 400);
+  });
+  if (promoCode) checkPromo();
+}
+
 function getSelectedPrintMode() {
   const checked = form.querySelector('input[name="printMode"]:checked');
   return checked ? checked.value : "black-white";
@@ -93,6 +196,7 @@ function calculateTotal(totalPages, _printMode) {
 }
 
 function currentAmount() {
+  if (promoValid) return "0.00";
   return calculateTotal(getOrderSize().totalPages, getSelectedPrintMode()).toFixed(2);
 }
 
@@ -114,7 +218,30 @@ function updatePaymentPrompt() {
   paymentLink.href = `https://revolut.me/${REVOLUT_TAG}`;
 }
 
+// The list of accepted formats shows only when a file or link does not fit: wrong type, too big, or unreadable.
+const formatHint = document.querySelector("#format-hint");
+const FORMAT_ERRORS = new Set(["file_type", "file_too_large", "convert_failed", "link_not_pdf", "link_too_large"]);
+function setFormatHint(show) {
+  if (!formatHint) return;
+  formatHint.hidden = !show;
+  formatHint.classList.toggle("is-shown", show);
+}
+
+function rejectFile(code) {
+  setFormatHint(true);
+  const key = ERROR_KEYS[code];
+  message.textContent = key ? window.i18n.t(key) : window.i18n.t("errFileType");
+  message.className = "form-message error";
+  fileInput.value = "";
+  showFile(null);
+  dropzone.classList.add("has-error");
+}
+
 function showFile(file) {
+  if (file && file.size > MAX_FILE_BYTES) {
+    rejectFile("file_too_large");
+    return;
+  }
   if (!file) {
     fileName.textContent = "";
     dropzone.classList.remove("has-file");
@@ -122,9 +249,11 @@ function showFile(file) {
     pageCountRequest += 1;
     return;
   }
+  setFormatHint(false);
   fileName.textContent = `${window.i18n.t("attachedPrefix")} ${file.name}`;
   dropzone.classList.add("has-file");
   dropzone.classList.remove("has-error");
+  track("file_chosen");
   loadPageCount(file);
   openAfterResume();
 }
@@ -140,7 +269,12 @@ async function loadPageCount(file) {
     const response = await fetch("/api/inspect", { method: "POST", body });
     const result = await response.json().catch(() => ({}));
     if (request !== pageCountRequest) return; // another file was chosen meanwhile
+    if (!response.ok && FORMAT_ERRORS.has(result.code)) {
+      rejectFile(result.code);
+      return;
+    }
     documentPages = response.ok && Number.isInteger(result.pages) ? result.pages : 1;
+    track("pages_read", String(documentPages));
   } catch (error) {
     if (request !== pageCountRequest) return;
     documentPages = 1; // the server works the real count out again when the order is sent
@@ -264,8 +398,10 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   message.textContent = "";
   message.className = "form-message";
+  track("submit_clicked");
 
   if (!fileInput.files.length && !linkInput.value.trim()) {
+    track("submit_blocked", "no_file");
     message.textContent = window.i18n.t("resumeRequired");
     message.classList.add("error");
     dropzone.classList.add("has-error");
@@ -273,6 +409,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   if (!emailInput.checkValidity() || emailInput.value.trim().length === 0) {
+    track("submit_blocked", "bad_email");
     message.textContent = window.i18n.t("emailRequired");
     message.classList.add("error");
     emailInput.classList.add("has-error");
@@ -280,6 +417,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   if (!form.checkValidity()) {
+    track("submit_blocked", "form_invalid");
     form.reportValidity();
     return;
   }
@@ -288,6 +426,7 @@ form.addEventListener("submit", async (event) => {
   const hasConfirmedPayment = hasProof && hasClickedPayLink;
   if (!PAY_MODE && !hasConfirmedPayment && !hasPromptedForReceipt) {
     hasPromptedForReceipt = true;
+    track("submit_blocked", "receipt_prompt");
     openPaymentProofModal();
     message.textContent = window.i18n.t("receiptPrompt");
     message.classList.add("error");
@@ -301,10 +440,13 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/orders", { method: "POST", body: new FormData(form) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
+      track("order_error", String(result.code || response.status));
+      if (FORMAT_ERRORS.has(result.code)) setFormatHint(true);
       const key = ERROR_KEYS[result.code];
       throw new Error(key ? window.i18n.t(key) : result.error || window.i18n.t("errGeneric"));
     }
 
+    track("order_created", result.orderCode);
     if (result.mode === "grandlivre") {
       // The order exists at the server's price; the customer now pays through the widget.
       paymentPending = true;
@@ -412,9 +554,11 @@ async function checkLink() {
     if (!response.ok) {
       const key = ERROR_KEYS[result.code];
       setLinkStatus(key ? window.i18n.t(key) : window.i18n.t("errGeneric"), "error");
+      if (FORMAT_ERRORS.has(result.code)) setFormatHint(true);
       return;
     }
     const kb = Math.max(1, Math.round(result.size / 1024));
+    setFormatHint(false);
     setLinkStatus(`${window.i18n.t("linkOk").replace("{name}", result.filename)} (${kb} KB)`, "ok");
     documentPages = Number.isInteger(result.pages) ? result.pages : 1;
     refreshOrderSummary();
@@ -427,6 +571,13 @@ async function checkLink() {
 }
 
 linkCheckButton.addEventListener("click", checkLink);
+// One field for both: a pasted link is checked straight away, and Enter checks it instead of sending the order.
+linkInput.addEventListener("paste", () => setTimeout(checkLink, 0));
+linkInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  checkLink();
+});
 linkInput.addEventListener("change", checkLink);
 linkInput.addEventListener("input", () => {
   setLinkStatus("");
@@ -438,6 +589,41 @@ linkInput.addEventListener("input", () => {
     showFile(null);
   }
 });
+// The whole row accepts a drop, not just the button: a file is attached, and a dragged web link is pasted and checked.
+const attachField = document.querySelector(".attach-field");
+if (attachField) {
+  ["dragenter", "dragover"].forEach((eventName) => {
+    attachField.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      attachField.classList.add("is-dragging");
+    });
+  });
+  attachField.addEventListener("dragleave", (event) => {
+    if (!attachField.contains(event.relatedTarget)) attachField.classList.remove("is-dragging");
+  });
+  attachField.addEventListener("drop", (event) => {
+    event.preventDefault();
+    attachField.classList.remove("is-dragging");
+    if (event.target.closest("#dropzone")) return; // the button already handles its own drop
+    const [file] = event.dataTransfer.files;
+    if (file) {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInput.files = transfer.files;
+      linkInput.value = "";
+      setLinkStatus("");
+      showFile(file);
+      return;
+    }
+    const text = (event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain") || "").trim();
+    if (/^https?:\/\//i.test(text)) {
+      linkInput.value = text.split(/\s/)[0];
+      linkInput.dispatchEvent(new Event("input", { bubbles: true }));
+      checkLink();
+    }
+  });
+}
+
 // Choosing a file replaces any pasted link, so the order never carries both.
 fileInput.addEventListener("change", () => {
   if (fileInput.files.length) {
@@ -493,6 +679,7 @@ function loadPending() {
 }
 
 function clearPending() {
+  if (DEMO_PAY) return;
   try {
     localStorage.removeItem(PENDING_KEY);
   } catch (error) {
@@ -528,6 +715,8 @@ function renderPay(state) {
   payStatus.className = `pay-status${kind ? ` ${kind}` : ""}`;
   payFallbackLink.hidden = true;
   payRestart.hidden = shown === "confirming";
+  // After "I paid" the pay button goes away: the page only waits.
+  payWidget.hidden = shown === "confirming";
   if (shown === "paid") {
     clearPending();
     payWidget.textContent = "";
@@ -551,7 +740,29 @@ function onPayKey(event) {
 }
 
 function openPayWindow(token) {
+  track("pay_window_opened");
   closePayWindow();
+  if (DEMO_PAY) {
+    // A stand-in for the payment window, so the steps after "I paid" can be seen without paying.
+    const demoOverlay = document.createElement("div");
+    demoOverlay.className = "pay-overlay";
+    const demoBox = document.createElement("div");
+    demoBox.className = "pay-box";
+    demoBox.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center";
+    const note = document.createElement("p");
+    note.textContent = "Demo payment window. Nothing is charged.";
+    const paid = document.createElement("button");
+    paid.type = "button";
+    paid.className = "pay-open";
+    paid.textContent = "I paid";
+    paid.addEventListener("click", () => onPaymentReported());
+    demoBox.append(note, paid);
+    demoOverlay.append(demoBox);
+    document.body.append(demoOverlay);
+    payWindow = demoOverlay;
+    document.addEventListener("keydown", onPayKey);
+    return;
+  }
   const overlay = document.createElement("div");
   overlay.className = "pay-overlay";
   const box = document.createElement("div");
@@ -602,7 +813,9 @@ async function pollStatus(first = false) {
     }
     const data = await response.json();
     state = data.state;
+    if (state === "paid") track("paid");
     if (state === "expired") {
+      track("pay_expired");
       endPending();
       return;
     }
@@ -615,6 +828,7 @@ async function pollStatus(first = false) {
 }
 
 function startPayment(result) {
+  track("pay_shown");
   pending = { code: result.orderCode, key: result.statusKey, amount: result.amount };
   reportedLocally = false;
   savePending();
@@ -660,6 +874,7 @@ function endPending() {
 }
 
 payRestart.addEventListener("click", async () => {
+  track("restart_clicked", shownState || "");
   if (pending && pending.key && shownState === "awaiting") {
     // An order that was never paid is dropped, with its CV and payment link.
     try {
@@ -675,20 +890,34 @@ payRestart.addEventListener("click", async () => {
   endPending();
 });
 
+function onPaymentReported() {
+  reportedLocally = true;
+  track("pay_confirming");
+  // Grandlivre's own thank-you view (chat, WhatsApp, Telegram) is not wanted here: close it at once and
+  // let this page's waiting status take over.
+  closePayWindow();
+  renderPay("confirming");
+  if (!DEMO_PAY) pollStatus();
+}
+
 if (PAY_MODE) {
   // "I paid" from the payment window: show that we are confirming, and ask the server straight away.
   window.addEventListener("message", (event) => {
     if (event.origin !== PAY_ORIGIN || !pending) return;
     const data = event.data;
     if (!data || data.type !== "grandlivre-pay" || data.ref !== pending.code) return;
-    reportedLocally = true;
-    renderPay("confirming");
-    pollStatus();
+    onPaymentReported();
   });
 
   // After a reload, pick the order up again where it stood.
-  const saved = loadPending();
-  if (saved) {
+  const saved = DEMO_PAY ? null : loadPending();
+  if (DEMO_PAY) {
+    pending = { code: "QP-DEMO", key: "", amount: "1.00" };
+    setLocked(true);
+    renderPay("awaiting");
+    mountWidget("demo", true);
+    payPanel.scrollIntoView({ block: "center" });
+  } else if (saved) {
     pending = { code: saved.code, key: saved.key, amount: saved.amount };
     paymentPending = true;
     setLocked(true);

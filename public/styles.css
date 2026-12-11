@@ -131,7 +131,7 @@ footer { height: 61px; padding: 0 clamp(25px, 7vw, 112px); display: flex; align-
 @media (max-width: 850px) { .order-panel { padding-top: 54px; padding-bottom: 54px; } }
 @media (max-width: 480px) { .order-panel { padding: 45px 24px; }.panel-heading { flex-wrap: wrap; }.panel-heading .brand { margin-bottom: 38px; }.form-row, .choice-grid { grid-template-columns: 1fr; gap: 20px; }.choice-grid { gap: 9px; } footer { padding: 0 24px; } }
 
-.pay-panel { margin-top: 18px; padding: 18px; border: 1px solid var(--navy); background: #f5f7f9; }
+.pay-panel { margin-top: 18px; padding: 18px; background: #f5f7f9; }
 .pay-title { margin: 0 0 6px; font: 600 14px "DM Mono", monospace; color: var(--navy); }
 .pay-status { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--ink); }
 .pay-status.ok { color: #2f6f4e; font-weight: 600; }
@@ -206,3 +206,24 @@ form.is-resumed > fieldset, form.is-resumed > .form-row, form.is-resumed > .pric
 .offline-notice { margin: 0 0 16px; padding: 12px 14px; border: 1px solid #f1b7b2; border-left: 4px solid #d93a2f; border-radius: 8px; background: #fdeceb; color: #7d1f19; font-weight: 600; line-height: 1.45; }
 .offline-notice[hidden] { display: none; }
 .pay-panel .offline-notice { margin: 4px 0 14px; }
+
+.promo-banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #e6f6ea; color: #17692f; font-weight: 600; }
+.promo-banner.promo-bad { background: #fdeceb; color: #a12a22; }
+.promo-field label { display: block; margin: 0 0 6px; font-weight: 600; color: var(--navy); }
+.attach-field { display: grid; grid-template-columns: 1fr auto; }
+.attach-field input#resume-url { min-width: 0; height: 48px; padding: 0 12px; border: 1.5px solid var(--line); border-right: 0; border-radius: 0; color: var(--ink); outline: none; font: 400 14px "DM Mono", monospace; background: #fff; }
+.attach-field input#resume-url:focus { border-color: var(--navy); box-shadow: 0 0 0 3px #e9eef5; }
+.attach-field .dropzone { min-height: 48px; height: 48px; padding: 0 18px; border: 1px solid var(--navy); background: var(--navy); display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+.attach-field .dropzone:hover, .attach-field .dropzone.is-dragging { background: #24385a; border-color: #24385a; }
+.attach-field .dropzone.has-file { background: #2f6f4e; border-color: #2f6f4e; }
+.attach-field .dropzone.has-error { background: #bb4434; border-color: #bb4434; }
+.attach-field .upload-title { color: #fff; font: 500 13px "DM Mono", monospace; white-space: nowrap; }
+.field-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.promo-field[hidden] { display: none; }
+.attach-field.is-dragging input#resume-url { border-color: var(--accent); background: var(--accent-soft); }
+.field-note[hidden] { display: none; }
+.field-note.is-shown { color: #b3402a; }
+.pickup-more { margin-top: 12px; }
+.pickup-more summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 4px 0; }
+.pickup-more[open] summary { margin-bottom: 10px; }
+.email-group .pickup-card { margin: 18px 0 0; }

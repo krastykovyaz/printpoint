@@ -126,3 +126,27 @@ test("files nobody printed are removed after the hold time", async () => {
   assert.match(await press(body.orderCode), /no longer on the server/);
   assert.equal(status(body.orderCode), null);
 });
+
+test("a self-service event order prints, emails the customer, erases itself and sends no file to Telegram", async () => {
+  process.env.PROMO_CODE = "event-secret-code";
+  process.env.PROMO_UNTIL = new Date(Date.now() + 3600e3).toISOString();
+  process.env.PROMO_MANUAL_FIRST = "0";
+  try {
+    const documentsBefore = fake.callsTo("sendDocument").length;
+    const { status: httpStatus, body } = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(httpStatus, 201);
+    const code = body.orderCode;
+    assert.equal(status(code), "queued");
+    assert.equal(fake.callsTo("sendDocument").length, documentsBefore);
+    assert.equal(uploads().length, 1);
+
+    assert.equal(await runOnce(config), "printed");
+    await until(() => ctx.db.prepare("SELECT customer_email FROM orders WHERE order_code = ?").get(code).customer_email === "[deleted]");
+    const row = ctx.db.prepare("SELECT * FROM orders WHERE order_code = ?").get(code);
+    assert.equal(row.print_status, "printed");
+    assert.equal(row.original_name, "[deleted]");
+    assert.deepEqual(uploads(), []);
+  } finally {
+    delete process.env.PROMO_CODE; delete process.env.PROMO_UNTIL; delete process.env.PROMO_MANUAL_FIRST;
+  }
+});

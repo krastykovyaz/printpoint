@@ -39,11 +39,18 @@ const translations = {
     resumeRequired: "Please attach your resume (PDF, DOC, or DOCX) before sending.",
     emailRequired: "Please enter your email address before sending.",
     pagesLabel: "Pages in your document",
-    privacyNote: "We use your file and contact details only to print your order, and delete them as soon as it is ready.",
+    privacyNote: "We don't keep your data: your file and contact details are deleted as soon as your order is ready.",
+    promoApplied: "🎟 Event code applied: printing is free for you today.",
+    promoNotValid: "This event code is not valid or has ended.",
+    promoLabel: "Event code (optional)",
+    promoLabelRequired: "Event code (needed to print at this event)",
+    promoPlaceholder: "Event code",
+    promoNote: "At the event? Type the code from the table sign, or scan its QR code, and your printing is free.",
     orderSuccess: "Your print request is on its way. Check your email for confirmation. Order number: {code}",
     errFileType: "This file type isn't supported. Please check the allowed formats.",
     errConvert: "We couldn't read this file. Please save it as a PDF and try again.",
-    printerWhereTitle: "📍 Pickup point: Student Lounge (football tables)",
+    pickupShowMap: "Show the map and directions",
+    printerWhereTitle: "📍 Pickup point: Student Lounge",
     printerWhereText: "Main building, ground floor · Campus Kirchberg, University of Luxembourg",
     printerWhereMap: "Open in Maps →",
     printerWhereDirections: "Go in through the glass doors of the main entrance, walk past the notice boards on your left and turn right at the pillar with the “Student Lounge” sign. The printer is by the football tables, under the Print CV sign.",
@@ -59,11 +66,11 @@ const translations = {
     mapAlt: "Ground floor map: from the main entrance walk in, keep right at the pillar to the Student Lounge with the football tables",
     printerOnline: "Printer online",
     printerAttention: "Printer needs attention: your order will print once it is fixed",
-    printerOffline: "Printer offline: your order will print when it is back",
+    printerOffline: "Printer offline: your order will be brought to this place",
     printerChecking: "Checking printer…",
     locationPlaceholder: "e.g. Kirchberg main building, room 2.15",
     offlineNoticeForm: "⚠️ The printer is not online right now. Leave your phone number and your room in the contact details above, and we will contact you and bring the order to your room. Otherwise, come to us later to pick it up.",
-    offlineNoticePay: "⚠️ The printer is not online right now. You can still pay: we will print your order as soon as it is back. If you left your phone number and room, we will contact you and bring the order to your room; otherwise, come to us later to pick it up.",
+    offlineNoticePay: "⚠️ The printer is not online right now. You can still pay: we will print your order and bring the order.",
     locationPhotoAlt: "The printer on a blue chair next to the foosball table",
     errFileTooLarge: "Your file must be 10 MB or smaller.",
     errTooMany: "Too many requests. Please try again in a few minutes.",
@@ -71,6 +78,8 @@ const translations = {
     errMode: "Only black & white printing is available right now.",
     linkLabel: "Or paste a direct link to a PDF",
     linkCheck: "Check",
+    chooseFile: "Choose file",
+    attachPlaceholder: "Paste a PDF link or choose a file →",
     linkChecking: "Checking…",
     linkOk: "Link works: {name}",
     errLinkInvalid: "Enter a full https:// link to a PDF file.",
@@ -85,7 +94,7 @@ const translations = {
     payPaid: "Payment confirmed — your order {code} is on its way to the printer.",
     payProblem: "There is a problem with your payment for order {code}. Please contact us and quote this code.",
     payFallback: "Online payment is unavailable right now. Your order {code} is saved. Please pay {amount} via the Revolut link below and write the order code in the note.",
-    payStartOver: "Start a new order"
+    payStartOver: "Cancel this order"
   },
   zh: {
     langLabel: "选择语言",
@@ -131,7 +140,7 @@ const translations = {
     orderSuccess: "您的打印请求已提交，请查收确认邮件。订单号：{code}",
     errFileType: "不支持此文件类型，请检查允许的格式。",
     errConvert: "无法读取此文件。请将其另存为 PDF 后重试。",
-    printerWhereTitle: "📍 取件点：学生休息室（桌上足球）",
+    printerWhereTitle: "📍 取件点：学生休息室",
     printerWhereText: "主楼一层 · 卢森堡大学基希贝格校区",
     printerWhereMap: "在地图中打开 →",
     printerWhereDirections: "从正门玻璃门进入，经过左侧的布告栏，在挂有“Student Lounge”标志的柱子处右转。打印机在桌上足球台旁，Print CV 标志下方。",
@@ -173,7 +182,7 @@ const translations = {
     payPaid: "付款已确认——您的订单 {code} 正在送往打印机。",
     payProblem: "您的订单 {code} 的付款出现问题。请联系我们并提供此编号。",
     payFallback: "在线支付暂时不可用。您的订单 {code} 已保存。请通过下方 Revolut 链接支付 {amount}，并在备注中填写订单编号。",
-    payStartOver: "开始新订单"
+    payStartOver: "取消此订单"
   },
   hi: {
     langLabel: "भाषा चुनें",
@@ -219,7 +228,7 @@ const translations = {
     orderSuccess: "आपका प्रिंट अनुरोध भेज दिया गया है। पुष्टि के लिए अपना ईमेल देखें। ऑर्डर नंबर: {code}",
     errFileType: "यह फ़ाइल प्रकार समर्थित नहीं है। कृपया अनुमत फ़ॉर्मेट देखें।",
     errConvert: "हम यह फ़ाइल नहीं पढ़ सके। कृपया इसे PDF के रूप में सेव करके फिर से कोशिश करें।",
-    printerWhereTitle: "📍 पिकअप पॉइंट: स्टूडेंट लाउंज (फ़ूसबॉल टेबल)",
+    printerWhereTitle: "📍 पिकअप पॉइंट: स्टूडेंट लाउंज",
     printerWhereText: "मुख्य भवन, भूतल · किर्शबर्ग कैंपस, लक्ज़मबर्ग विश्वविद्यालय",
     printerWhereMap: "मैप में खोलें →",
     printerWhereDirections: "मुख्य प्रवेश के काँच के दरवाज़ों से अंदर जाएँ, बाईं ओर नोटिस बोर्ड पार करें और “Student Lounge” बोर्ड वाले खंभे पर दाएँ मुड़ें। प्रिंटर फ़ूसबॉल टेबल के पास, Print CV बोर्ड के नीचे है।",
@@ -261,7 +270,7 @@ const translations = {
     payPaid: "भुगतान की पुष्टि हो गई — आपका ऑर्डर {code} प्रिंटर तक जा रहा है।",
     payProblem: "ऑर्डर {code} के आपके भुगतान में समस्या है। कृपया हमसे संपर्क करें और यह कोड बताएँ।",
     payFallback: "ऑनलाइन भुगतान अभी उपलब्ध नहीं है। आपका ऑर्डर {code} सहेज लिया गया है। कृपया नीचे दिए Revolut लिंक से {amount} का भुगतान करें और नोट में ऑर्डर कोड लिखें।",
-    payStartOver: "नया ऑर्डर शुरू करें"
+    payStartOver: "इस ऑर्डर को रद्द करें"
   },
   es: {
     langLabel: "Seleccionar idioma",
@@ -307,7 +316,7 @@ const translations = {
     orderSuccess: "Tu solicitud de impresión está en camino. Revisa tu correo para la confirmación. Número de pedido: {code}",
     errFileType: "Este tipo de archivo no es compatible. Revisa los formatos permitidos.",
     errConvert: "No hemos podido leer este archivo. Guárdalo como PDF e inténtalo de nuevo.",
-    printerWhereTitle: "📍 Punto de recogida: Student Lounge (futbolines)",
+    printerWhereTitle: "📍 Punto de recogida: Student Lounge",
     printerWhereText: "Edificio principal, planta baja · Campus Kirchberg, Universidad de Luxemburgo",
     printerWhereMap: "Abrir en Mapas →",
     printerWhereDirections: "Entra por las puertas de cristal de la entrada principal, pasa junto a los tablones de anuncios a tu izquierda y gira a la derecha en el pilar con el cartel «Student Lounge». La impresora está junto a los futbolines, bajo el cartel Print CV.",
@@ -349,7 +358,7 @@ const translations = {
     payPaid: "Pago confirmado: tu pedido {code} va camino de la impresora.",
     payProblem: "Hay un problema con el pago del pedido {code}. Contáctanos e indica este código.",
     payFallback: "El pago en línea no está disponible ahora. Tu pedido {code} está guardado. Paga {amount} con el enlace de Revolut de abajo y escribe el código del pedido en la nota.",
-    payStartOver: "Empezar un pedido nuevo"
+    payStartOver: "Cancelar este pedido"
   },
   fr: {
     langLabel: "Choisir la langue",
@@ -395,7 +404,7 @@ const translations = {
     orderSuccess: "Votre demande d’impression a bien été envoyée. Consultez vos e-mails pour la confirmation. Numéro de commande : {code}",
     errFileType: "Ce type de fichier n’est pas pris en charge. Vérifiez les formats autorisés.",
     errConvert: "Nous n’avons pas pu lire ce fichier. Enregistrez-le en PDF et réessayez.",
-    printerWhereTitle: "📍 Point de retrait : Student Lounge (baby-foot)",
+    printerWhereTitle: "📍 Point de retrait : Student Lounge",
     printerWhereText: "Bâtiment principal, rez-de-chaussée · Campus Kirchberg, Université du Luxembourg",
     printerWhereMap: "Ouvrir dans Plans →",
     printerWhereDirections: "Entrez par les portes vitrées de l’entrée principale, passez les panneaux d’affichage sur votre gauche et tournez à droite au pilier portant le panneau « Student Lounge ». L’imprimante est près des baby-foot, sous le panneau Print CV.",
@@ -437,7 +446,7 @@ const translations = {
     payPaid: "Paiement confirmé — votre commande {code} part vers l’imprimante.",
     payProblem: "Il y a un problème avec le paiement de la commande {code}. Contactez-nous en indiquant ce code.",
     payFallback: "Le paiement en ligne est indisponible pour le moment. Votre commande {code} est enregistrée. Payez {amount} via le lien Revolut ci-dessous et indiquez le code de commande dans la note.",
-    payStartOver: "Commencer une nouvelle commande"
+    payStartOver: "Annuler cette commande"
   },
   ar: {
     langLabel: "اختر اللغة",
@@ -483,7 +492,7 @@ const translations = {
     orderSuccess: "تم إرسال طلب الطباعة. تحقق من بريدك الإلكتروني للتأكيد. رقم الطلب: {code}",
     errFileType: "نوع الملف غير مدعوم. يرجى التحقق من الصيغ المسموح بها.",
     errConvert: "تعذّرت قراءة هذا الملف. يرجى حفظه بصيغة PDF والمحاولة مرة أخرى.",
-    printerWhereTitle: "📍 نقطة الاستلام: صالة الطلاب (طاولات كرة القدم)",
+    printerWhereTitle: "📍 نقطة الاستلام: صالة الطلاب",
     printerWhereText: "المبنى الرئيسي، الطابق الأرضي · حرم كيرشبرغ، جامعة لوكسمبورغ",
     printerWhereMap: "افتح في الخرائط ←",
     printerWhereDirections: "ادخل من الأبواب الزجاجية للمدخل الرئيسي، وامشِ بجوار لوحات الإعلانات على يسارك، ثم انعطف يمينًا عند العمود الذي عليه لافتة “Student Lounge”. الطابعة بجوار طاولات كرة القدم، تحت لافتة Print CV.",
@@ -525,7 +534,7 @@ const translations = {
     payPaid: "تم تأكيد الدفع — طلبك {code} في طريقه إلى الطابعة.",
     payProblem: "هناك مشكلة في دفع الطلب {code}. يرجى التواصل معنا وذكر هذا الرمز.",
     payFallback: "الدفع عبر الإنترنت غير متاح حاليًا. تم حفظ طلبك {code}. يرجى دفع {amount} عبر رابط Revolut أدناه وكتابة رمز الطلب في الملاحظة.",
-    payStartOver: "ابدأ طلبًا جديدًا"
+    payStartOver: "إلغاء هذا الطلب"
   },
   bn: {
     langLabel: "ভাষা নির্বাচন করুন",
@@ -571,7 +580,7 @@ const translations = {
     orderSuccess: "আপনার প্রিন্ট অনুরোধ পাঠানো হয়েছে। নিশ্চিতকরণের জন্য ইমেইল দেখুন। অর্ডার নম্বর: {code}",
     errFileType: "এই ধরনের ফাইল সমর্থিত নয়। অনুমোদিত ফরম্যাট দেখে নিন।",
     errConvert: "আমরা এই ফাইলটি পড়তে পারিনি। অনুগ্রহ করে এটি PDF হিসেবে সেভ করে আবার চেষ্টা করুন।",
-    printerWhereTitle: "📍 পিকআপ পয়েন্ট: স্টুডেন্ট লাউঞ্জ (ফুসবল টেবিল)",
+    printerWhereTitle: "📍 পিকআপ পয়েন্ট: স্টুডেন্ট লাউঞ্জ",
     printerWhereText: "প্রধান ভবন, নিচতলা · কির্শবার্গ ক্যাম্পাস, লুক্সেমবার্গ বিশ্ববিদ্যালয়",
     printerWhereMap: "ম্যাপে খুলুন →",
     printerWhereDirections: "প্রধান প্রবেশপথের কাচের দরজা দিয়ে ঢুকুন, বাঁ দিকের নোটিস বোর্ড পেরিয়ে “Student Lounge” সাইনওয়ালা খুঁটির কাছে ডানে ঘুরুন। প্রিন্টারটি ফুসবল টেবিলের পাশে, Print CV সাইনের নিচে।",
@@ -613,7 +622,7 @@ const translations = {
     payPaid: "পেমেন্ট নিশ্চিত হয়েছে — আপনার অর্ডার {code} প্রিন্টারের পথে।",
     payProblem: "অর্ডার {code}-এর পেমেন্টে সমস্যা আছে। অনুগ্রহ করে আমাদের সঙ্গে যোগাযোগ করুন এবং এই কোডটি জানান।",
     payFallback: "অনলাইন পেমেন্ট এখন পাওয়া যাচ্ছে না। আপনার অর্ডার {code} সংরক্ষিত আছে। নিচের Revolut লিংকে {amount} পরিশোধ করুন এবং নোটে অর্ডার কোড লিখুন।",
-    payStartOver: "নতুন অর্ডার শুরু করুন"
+    payStartOver: "এই অর্ডার বাতিল করুন"
   },
   pt: {
     langLabel: "Selecionar idioma",
@@ -659,7 +668,7 @@ const translations = {
     orderSuccess: "O seu pedido de impressão foi enviado. Verifique o seu e-mail para a confirmação. Número do pedido: {code}",
     errFileType: "Este tipo de ficheiro não é suportado. Verifique os formatos permitidos.",
     errConvert: "Não conseguimos ler este ficheiro. Guarde-o como PDF e tente novamente.",
-    printerWhereTitle: "📍 Ponto de recolha: Student Lounge (matraquilhos)",
+    printerWhereTitle: "📍 Ponto de recolha: Student Lounge",
     printerWhereText: "Edifício principal, rés-do-chão · Campus Kirchberg, Universidade do Luxemburgo",
     printerWhereMap: "Abrir no Mapas →",
     printerWhereDirections: "Entre pelas portas de vidro da entrada principal, passe pelos quadros de avisos à sua esquerda e vire à direita no pilar com a placa “Student Lounge”. A impressora está junto aos matraquilhos, por baixo da placa Print CV.",
@@ -701,7 +710,7 @@ const translations = {
     payPaid: "Pagamento confirmado — o seu pedido {code} segue para a impressora.",
     payProblem: "Há um problema com o pagamento do pedido {code}. Contacte-nos e indique este código.",
     payFallback: "O pagamento online não está disponível neste momento. O seu pedido {code} ficou guardado. Pague {amount} através do link Revolut abaixo e escreva o código do pedido na nota.",
-    payStartOver: "Iniciar um novo pedido"
+    payStartOver: "Cancelar este pedido"
   },
   ru: {
     langLabel: "Выбрать язык",
@@ -747,7 +756,7 @@ const translations = {
     orderSuccess: "Ваш запрос на печать отправлен. Проверьте почту — мы выслали подтверждение. Номер заказа: {code}",
     errFileType: "Этот тип файла не поддерживается. Проверьте допустимые форматы.",
     errConvert: "Не удалось прочитать файл. Сохраните его в PDF и попробуйте ещё раз.",
-    printerWhereTitle: "📍 Пункт выдачи: Student Lounge (настольный футбол)",
+    printerWhereTitle: "📍 Пункт выдачи: Student Lounge",
     printerWhereText: "Главное здание, первый этаж · кампус Кирхберг, Университет Люксембурга",
     printerWhereMap: "Открыть на карте →",
     printerWhereDirections: "Войдите через стеклянные двери главного входа, пройдите мимо досок объявлений слева и у колонны с табличкой «Student Lounge» поверните направо. Принтер у столов настольного футбола, под табличкой Print CV.",
@@ -789,7 +798,7 @@ const translations = {
     payPaid: "Оплата подтверждена — заказ {code} отправляется на принтер.",
     payProblem: "Проблема с оплатой заказа {code}. Свяжитесь с нами и назовите этот код.",
     payFallback: "Онлайн-оплата сейчас недоступна. Заказ {code} сохранён. Оплатите {amount} по ссылке Revolut ниже и укажите код заказа в примечании.",
-    payStartOver: "Начать новый заказ"
+    payStartOver: "Отменить этот заказ"
   },
   ur: {
     langLabel: "زبان منتخب کریں",
@@ -835,7 +844,7 @@ const translations = {
     orderSuccess: "آپ کی پرنٹ کی درخواست بھیج دی گئی ہے۔ تصدیق کے لیے اپنی ای میل دیکھیں۔ آرڈر نمبر: {code}",
     errFileType: "یہ فائل قسم معاون نہیں ہے۔ براہ کرم اجازت شدہ فارمیٹس دیکھیں۔",
     errConvert: "ہم یہ فائل نہیں پڑھ سکے۔ براہ کرم اسے PDF کے طور پر محفوظ کر کے دوبارہ کوشش کریں۔",
-    printerWhereTitle: "📍 پک اپ پوائنٹ: اسٹوڈنٹ لاؤنج (فوس بال میزیں)",
+    printerWhereTitle: "📍 پک اپ پوائنٹ: اسٹوڈنٹ لاؤنج",
     printerWhereText: "مرکزی عمارت، گراؤنڈ فلور · کرشبرگ کیمپس، یونیورسٹی آف لکسمبرگ",
     printerWhereMap: "نقشے میں کھولیں ←",
     printerWhereDirections: "مرکزی دروازے کے شیشے کے دروازوں سے اندر جائیں، بائیں طرف نوٹس بورڈز سے گزریں اور “Student Lounge” کے نشان والے ستون پر دائیں مڑیں۔ پرنٹر فوس بال میزوں کے پاس، Print CV کے نشان کے نیچے ہے۔",
@@ -877,7 +886,7 @@ const translations = {
     payPaid: "ادائیگی کی تصدیق ہو گئی — آپ کا آرڈر {code} پرنٹر کی طرف جا رہا ہے۔",
     payProblem: "آرڈر {code} کی ادائیگی میں مسئلہ ہے۔ براہِ کرم ہم سے رابطہ کریں اور یہ کوڈ بتائیں۔",
     payFallback: "آن لائن ادائیگی اس وقت دستیاب نہیں۔ آپ کا آرڈر {code} محفوظ ہے۔ براہِ کرم نیچے Revolut لنک سے {amount} ادا کریں اور نوٹ میں آرڈر کوڈ لکھیں۔",
-    payStartOver: "نیا آرڈر شروع کریں"
+    payStartOver: "یہ آرڈر منسوخ کریں"
   },
   ja: {
     langLabel: "言語を選択",
@@ -923,7 +932,7 @@ const translations = {
     orderSuccess: "印刷リクエストを受け付けました。確認メールをご確認ください。注文番号: {code}",
     errFileType: "このファイル形式には対応していません。利用可能な形式をご確認ください。",
     errConvert: "このファイルを読み込めませんでした。PDFとして保存してもう一度お試しください。",
-    printerWhereTitle: "📍 受け取り場所：Student Lounge（テーブルサッカー）",
+    printerWhereTitle: "📍 受け取り場所：Student Lounge",
     printerWhereText: "本館 1階 · ルクセンブルク大学 キルヒベルク・キャンパス",
     printerWhereMap: "地図で開く →",
     printerWhereDirections: "正面入口のガラス扉から入り、左手の掲示板を通り過ぎ、「Student Lounge」の表示がある柱で右に曲がってください。プリンターはテーブルサッカー台のそば、Print CV の表示の下にあります。",
@@ -965,7 +974,7 @@ const translations = {
     payPaid: "お支払いを確認しました。注文{code}はプリンターへ送られています。",
     payProblem: "注文{code}のお支払いに問題があります。このコードを添えてご連絡ください。",
     payFallback: "現在オンライン決済をご利用いただけません。注文{code}は保存されています。下のRevolutリンクから{amount}をお支払いのうえ、メモに注文コードを記入してください。",
-    payStartOver: "新しい注文を始める"
+    payStartOver: "この注文をキャンセルする"
   }
 };
 

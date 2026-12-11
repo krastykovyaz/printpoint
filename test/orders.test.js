@@ -192,6 +192,28 @@ test("counts repeated visits from one address once per window", async () => {
   assert.equal(count(), before + 1);
 });
 
+test("funnel steps are stored anonymously, validated and marked for owner devices", async () => {
+  const post = (body) => fetch(`${ctx.base}/api/track-step`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const rows = () => ctx.db.prepare("SELECT visit_id, step, detail, owner FROM funnel_events ORDER BY id").all();
+  const before = rows().length;
+
+  assert.equal((await post({ visit: "abc12345-test", step: "visit" })).status, 204);
+  assert.equal((await post({ visit: "abc12345-test", step: "file_chosen", owner: true })).status, 204);
+  assert.equal((await post({ visit: "abc12345-test", step: "submit_blocked", detail: "no_file<script>" })).status, 204);
+  // Unknown steps and malformed ids are ignored without an error.
+  assert.equal((await post({ visit: "abc12345-test", step: "drop table" })).status, 204);
+  assert.equal((await post({ visit: "x", step: "visit" })).status, 204);
+  assert.equal((await post("not an object")).status, 400); // rejected by the JSON parser, nothing stored
+
+  const added = rows().slice(before);
+  assert.deepEqual(added.map((r) => [r.step, r.owner]), [["visit", 0], ["file_chosen", 1], ["submit_blocked", 0]]);
+  assert.equal(added[2].detail, "no_filescript");
+});
+
 test("webhook ignores callers without the secret and never leaks parser errors", async () => {
   const unauthenticated = await fetch(`${ctx.base}/api/telegram-webhook`, {
     method: "POST",
@@ -235,4 +257,119 @@ test("retention anonymises old orders and deletes their files", async () => {
 
   const kept = ctx.db.prepare("SELECT * FROM orders WHERE order_code = ?").get(recent);
   assert.equal(kept.customer_email, "customer@example.test");
+});
+
+test("event mode swaps the Student Lounge card for the event pickup text and goes back when unset", async () => {
+  const normal = await (await fetch(`${ctx.base}/`)).text();
+  assert.match(normal, /Student Lounge/);
+  process.env.EVENT_PICKUP_TITLE = "Pickup: workshop <b>hall</b>";
+  process.env.EVENT_PICKUP_TEXT = "Wed 2 Dec, 18:00";
+  process.env.EVENT_PICKUP_MAP_URL = "javascript:alert(1)";
+  try {
+    const event = await (await fetch(`${ctx.base}/`)).text();
+    assert.match(event, /Pickup: workshop &lt;b&gt;hall&lt;\/b&gt;/);
+    assert.match(event, /Wed 2 Dec, 18:00/);
+    assert.match(event, /id="printer-status"/);
+    assert.doesNotMatch(event, /pickup-map|javascript:/);
+    process.env.EVENT_PICKUP_MAP_URL = "https://maps.example.test/x";
+    assert.match(await (await fetch(`${ctx.base}/`)).text(), /href="https:\/\/maps\.example\.test\/x"/);
+    process.env.EVENT_PICKUP_UNTIL = new Date(Date.now() - 1000).toISOString();
+    assert.match(await (await fetch(`${ctx.base}/`)).text(), /Student Lounge/);
+  } finally {
+    delete process.env.EVENT_PICKUP_TITLE; delete process.env.EVENT_PICKUP_TEXT; delete process.env.EVENT_PICKUP_MAP_URL; delete process.env.EVENT_PICKUP_UNTIL;
+  }
+  assert.match(await (await fetch(`${ctx.base}/`)).text(), /Student Lounge/);
+});
+
+test("event promo code: free orders, a manual phase, then self-service printing, with limits and a time window", async () => {
+  const set = (values) => { for (const [key, value] of Object.entries(values)) process.env[key] = value; };
+  const clear = () => { for (const key of ["PROMO_CODE", "PROMO_UNTIL", "PROMO_FROM", "PROMO_MAX_USES", "PROMO_MANUAL_FIRST", "PRINT_AGENT_TOKEN"]) delete process.env[key]; };
+  const promoRows = () => ctx.db.prepare("SELECT * FROM orders WHERE promo > 0 ORDER BY id").all();
+  const before = promoRows().length;
+  try {
+    // No code configured: a sent code is refused and the page's check says no.
+    let r = await postOrder(ctx.base, orderForm({ promo: "whatever-code" }));
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, "promo_invalid");
+    assert.deepEqual(await (await fetch(`${ctx.base}/api/promo?code=whatever-code`)).json(), { valid: false });
+
+    set({ PROMO_CODE: "event-secret-code", PROMO_UNTIL: new Date(Date.now() + 3600e3).toISOString(), PROMO_MAX_USES: "3", PROMO_MANUAL_FIRST: "1", PRINT_AGENT_TOKEN: "agent-token-for-test" });
+    assert.deepEqual(await (await fetch(`${ctx.base}/api/promo?code=event-secret-code`)).json(), { valid: true });
+    assert.deepEqual(await (await fetch(`${ctx.base}/api/promo?code=wrong-code-xx`)).json(), { valid: false });
+
+    // Wrong code is refused, nothing is stored.
+    r = await postOrder(ctx.base, orderForm({ promo: "wrong-code-xx" }));
+    assert.equal(r.status, 400);
+    assert.equal(promoRows().length, before);
+
+    // First free order: price 0, marked paid, waits for the Print button (not queued).
+    r = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(r.status, 201);
+    assert.equal(r.body.price, "€0.00");
+    let row = ctx.db.prepare("SELECT * FROM orders WHERE order_code = ?").get(r.body.orderCode);
+    assert.equal(row.promo, 1);
+    assert.equal(row.price_cents, 0);
+    assert.equal(row.pay_state, "paid");
+    assert.ok(row.paid_at);
+    assert.equal(row.print_status, null);
+
+    // Later free orders print by themselves and keep the file for the printer agent.
+    r = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(r.status, 201);
+    row = ctx.db.prepare("SELECT * FROM orders WHERE order_code = ?").get(r.body.orderCode);
+    assert.equal(row.promo, 2);
+    assert.equal(row.print_status, "queued");
+    assert.ok(fs.existsSync(path.join(process.env.UPLOAD_DIR, row.stored_name)));
+
+    r = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(r.status, 201);
+
+    // Limit reached: the code stops working.
+    r = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, "promo_invalid");
+    assert.equal(promoRows().length, before + 3);
+
+    // Outside its time window the code does nothing.
+    set({ PROMO_UNTIL: new Date(Date.now() - 1000).toISOString(), PROMO_MAX_USES: "30" });
+    assert.deepEqual(await (await fetch(`${ctx.base}/api/promo?code=event-secret-code`)).json(), { valid: false });
+  } finally {
+    clear();
+  }
+});
+
+test("while the event is active there is no payment: only the event code lets an order through", async () => {
+  process.env.EVENT_PICKUP_TITLE = "Event pickup";
+  process.env.EVENT_PICKUP_UNTIL = new Date(Date.now() + 3600e3).toISOString();
+  process.env.PROMO_CODE = "event-secret-code";
+  process.env.PROMO_UNTIL = new Date(Date.now() + 3600e3).toISOString();
+  try {
+    assert.match(await (await fetch(`${ctx.base}/`)).text(), /name="event-mode"/);
+    let r = await postOrder(ctx.base, orderForm());
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, "event_code_required");
+    r = await postOrder(ctx.base, orderForm({ promo: "event-secret-code" }));
+    assert.equal(r.status, 201);
+    assert.equal(r.body.price, "€0.00");
+    process.env.EVENT_PICKUP_UNTIL = new Date(Date.now() - 1000).toISOString();
+    assert.doesNotMatch(await (await fetch(`${ctx.base}/`)).text(), /name="event-mode"/);
+    r = await postOrder(ctx.base, orderForm());
+    assert.notEqual(r.body.code, "event_code_required");
+  } finally {
+    for (const key of ["EVENT_PICKUP_TITLE", "EVENT_PICKUP_UNTIL", "PROMO_CODE", "PROMO_UNTIL"]) delete process.env[key];
+  }
+});
+
+test("the event code field is offered only while a code can still be used", async () => {
+  const hasField = async () => /name="promo-open"/.test(await (await fetch(`${ctx.base}/`)).text());
+  try {
+    assert.equal(await hasField(), false);
+    process.env.PROMO_CODE = "event-secret-code";
+    process.env.PROMO_UNTIL = new Date(Date.now() + 3600e3).toISOString();
+    assert.equal(await hasField(), true);
+    process.env.PROMO_UNTIL = new Date(Date.now() - 1000).toISOString();
+    assert.equal(await hasField(), false);
+  } finally {
+    delete process.env.PROMO_CODE; delete process.env.PROMO_UNTIL;
+  }
 });

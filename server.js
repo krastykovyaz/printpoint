@@ -117,7 +117,8 @@ for (const [column, type] of [
   ["paid_at", "TEXT"],
   ["shop_notified", "INTEGER DEFAULT 0"],
   ["confirmation_sent", "INTEGER DEFAULT 0"],
-  ["pages_known", "INTEGER"]
+  ["pages_known", "INTEGER"],
+  ["promo", "INTEGER DEFAULT 0"]
 ]) {
   if (!orderColumns.includes(column)) {
     db.exec(`ALTER TABLE orders ADD COLUMN ${column} ${type}`);
@@ -129,6 +130,20 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )
+`);
+
+// Anonymous funnel events: one random id per page load, no address, no cookie. owner=1 marks the site owner's own devices.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS funnel_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    visit_id TEXT NOT NULL,
+    step TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    owner INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_funnel_events_visit ON funnel_events (visit_id);
+  CREATE INDEX IF NOT EXISTS idx_funnel_events_created ON funnel_events (created_at);
 `);
 
 db.exec(`
@@ -210,6 +225,11 @@ const allowOrderGlobally = createRateLimiter({
 const allowLinkCheckFromIp = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.LINK_CHECK_RATE_LIMIT) || 10 });
 const allowLinkCheckGlobally = createRateLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 1000 });
 const allowVisitFromIp = createRateLimiter({ windowMs: 30 * 60 * 1000, max: 1 });
+const allowStepFromIp = createRateLimiter({ windowMs: 30 * 60 * 1000, max: 120 });
+const FUNNEL_STEPS = new Set([
+  "visit", "file_chosen", "pages_read", "submit_clicked", "submit_blocked", "order_error", "order_created",
+  "pay_shown", "pay_window_opened", "pay_confirming", "paid", "pay_expired", "restart_clicked"
+]);
 
 function orderRateLimit(req, _res, next) {
   if (!allowOrderFromIp(req.ip) || !allowOrderGlobally("all")) {
@@ -867,6 +887,18 @@ app.post("/api/track-visit", (req, res) => {
   res.sendStatus(204);
 });
 
+app.post("/api/track-step", express.json({ limit: "1kb" }), (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const visit = typeof body.visit === "string" ? body.visit : "";
+  const step = typeof body.step === "string" ? body.step : "";
+  if (/^[a-zA-Z0-9-]{8,64}$/.test(visit) && FUNNEL_STEPS.has(step) && allowStepFromIp(req.ip)) {
+    const detail = typeof body.detail === "string" ? body.detail.replace(/[^\w .:-]/g, "").slice(0, 40) : "";
+    db.prepare("INSERT INTO funnel_events (visit_id, step, detail, owner) VALUES (?, ?, ?, ?)")
+      .run(visit, step, detail, body.owner === true ? 1 : 0);
+  }
+  res.sendStatus(204);
+});
+
 const OG_TRANSLATIONS = {
   en: { title: "Print CV — Resume printing", description: "Attach your resume, choose copies, pay, and get it printed.", locale: "en_US" },
   zh: { title: "Print CV — 简历打印", description: "上传简历，选择份数，付款后即可完成打印。", locale: "zh_CN" },
@@ -896,6 +928,32 @@ function getIndexTemplate() {
   return indexTemplate.html;
 }
 
+// Temporary event mode: while EVENT_PICKUP_TITLE is set in .env, the pickup card shows that text instead of the
+// Student Lounge map. Change the three EVENT_PICKUP_* values (or delete them) and restart to update or switch it off.
+function eventActive() {
+  if (!(process.env.EVENT_PICKUP_TITLE || "").trim()) return false;
+  const until = Date.parse(process.env.EVENT_PICKUP_UNTIL || "");
+  return !(Number.isFinite(until) && Date.now() > until); // after EVENT_PICKUP_UNTIL the event is over
+}
+
+// While the event is active the page offers no payment: printing needs the event code.
+function eventPickupCard() {
+  if (!eventActive()) return null;
+  const title = (process.env.EVENT_PICKUP_TITLE || "").trim();
+  const text = (process.env.EVENT_PICKUP_TEXT || "").trim();
+  const mapUrl = (process.env.EVENT_PICKUP_MAP_URL || "").trim();
+  const link = /^https:\/\//.test(mapUrl) ? `\n              <a href="${escapeHtmlAttr(mapUrl)}" target="_blank" rel="noopener noreferrer">Open in Maps →</a>` : "";
+  return `<section class="pickup-card" aria-labelledby="pickup-title">
+          <div class="printer-location">
+            <div>
+              <p class="printer-status" id="printer-status" data-state="checking" role="status" aria-live="polite"><span class="printer-status-dot" aria-hidden="true"></span><span id="printer-status-text" data-i18n="printerChecking">Checking printer…</span></p>
+              <h3 class="printer-location-title" id="pickup-title">${escapeHtmlAttr(title)}</h3>
+              ${text ? `<p class="printer-location-sub">${escapeHtmlAttr(text)}</p>` : ""}${link}
+            </div>
+          </div>
+        </section>`;
+}
+
 app.get("/", (req, res) => {
   const requested = req.query.lang;
   const lang = typeof requested === "string" && Object.hasOwn(OG_TRANSLATIONS, requested) ? requested : "en";
@@ -904,7 +962,8 @@ app.get("/", (req, res) => {
   const description = escapeHtmlAttr(og.description);
   const canonicalSuffix = lang === "en" ? "" : `?lang=${lang}`;
 
-  const html = getIndexTemplate()
+  const eventCard = eventPickupCard();
+  const html = (eventCard ? getIndexTemplate().replace(/<section class="pickup-card"[\s\S]*?<\/section>/, () => eventCard) : getIndexTemplate())
     .replace('<html lang="en">', `<html lang="${lang}">`)
     .replace("<title>Print CV — Resume printing</title>", `<title>${title}</title>`)
     .replaceAll('content="Print CV — Resume printing"', `content="${title}"`)
@@ -912,7 +971,19 @@ app.get("/", (req, res) => {
     .replace('property="og:url" content="https://print.unilu.space/"', `property="og:url" content="https://print.unilu.space/${canonicalSuffix}"`)
     .replace("</head>", `    <meta property="og:locale" content="${og.locale}" />\n    <meta name="min-copies" content="${MIN_COPIES}" />\n    <meta name="price-rules" content="${escapeHtmlAttr(JSON.stringify({ page: RATES_CENTS["black-white"].standard, bulk: RATES_CENTS["black-white"].bulk, after: BULK_THRESHOLD, min: MIN_ORDER_CENTS }))}" />\n    <meta name="handoff-origin" content="${escapeHtmlAttr(HANDOFF_ORIGIN)}" />${grandlivre() ? `\n    <meta name="pay-mode" content="grandlivre" />\n    <meta name="grandlivre-origin" content="${escapeHtmlAttr(grandlivre().origin)}" />` : ""}\n  </head>`);
 
-  res.type("html").send(html);
+  const flags = [];
+  if (eventActive()) flags.push('    <meta name="event-mode" content="1" />');
+  if (eventActive() || promoOpen()) flags.push('    <meta name="promo-open" content="1" />'); // the event code field is shown only then
+  res.type("html").send(flags.length ? html.replace("</head>", `${flags.join("\n")}\n  </head>`) : html);
+});
+
+// Lets the page check that the event code in the QR link still works, so it can show the free price.
+app.get("/api/promo", (req, res, next) => {
+  if (!allowStatusFromIp(req.ip)) {
+    next(new UserError("too_many_requests", "Too many requests. Please try again in a few minutes.", 429));
+    return;
+  }
+  res.set("Cache-Control", "no-store").json({ valid: promoCheck(String(req.query.code || "")).valid });
 });
 
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
@@ -966,13 +1037,53 @@ function validateOrder(body, resumeFile, paymentProofFile, pageInfo = { pages: n
     paymentProofName: paymentProofFile ? paymentProofFile.filename : null,
     payState: null,
     payStateAt: null,
-    statusKey: null
+    statusKey: null,
+    promo: 0
   };
 }
 
+// Event promo code: free printing for whoever scans the QR code that carries it. It only works inside a time window and
+// for a limited number of orders. The first PROMO_MANUAL_FIRST orders wait for the Print button in Telegram; later ones
+// print by themselves, send no copy of the file to Telegram and are erased as soon as they are printed.
+// promo column: 0 = no code, 1 = free order that waits for the Print button, 2 = free order that prints by itself.
+function promoSettings() {
+  const code = (process.env.PROMO_CODE || "").trim();
+  const until = Date.parse(process.env.PROMO_UNTIL || "");
+  if (code.length < 8 || !Number.isFinite(until)) return null;
+  const manual = process.env.PROMO_MANUAL_FIRST;
+  return {
+    code,
+    until,
+    from: Date.parse(process.env.PROMO_FROM || ""),
+    max: Number(process.env.PROMO_MAX_USES) || 30,
+    manualFirst: manual !== undefined && manual !== "" && Number.isInteger(Number(manual)) ? Number(manual) : 8
+  };
+}
+
+// True while some event code can still be used: configured, inside its time window and not used up.
+function promoOpen() {
+  const settings = promoSettings();
+  if (!settings) return false;
+  const now = Date.now();
+  if (now > settings.until || (Number.isFinite(settings.from) && now < settings.from)) return false;
+  return db.prepare("SELECT COUNT(*) AS n FROM orders WHERE promo > 0").get().n < settings.max;
+}
+
+function promoCheck(given) {
+  const settings = promoSettings();
+  if (!settings || typeof given !== "string" || !given.trim()) return { valid: false };
+  const hash = (value) => crypto.createHash("sha256").update(value).digest();
+  if (!crypto.timingSafeEqual(hash(given.trim()), hash(settings.code))) return { valid: false };
+  const now = Date.now();
+  if (now > settings.until || (Number.isFinite(settings.from) && now < settings.from)) return { valid: false, reason: "closed" };
+  const used = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE promo > 0").get().n;
+  if (used >= settings.max) return { valid: false, reason: "used_up" };
+  return { valid: true, used, left: settings.max - used, auto: used >= settings.manualFirst };
+}
+
 const insertOrderStatement = db.prepare(`
-  INSERT INTO orders (order_code, customer_email, phone, location, copies, pages, price_cents, print_mode, original_name, stored_name, payment_proof_name, pay_state, pay_state_at, status_key, pages_known)
-  VALUES (@orderCode, @customerEmail, @phone, @location, @copies, @pages, @priceCents, @printMode, @originalName, @storedName, @paymentProofName, @payState, @payStateAt, @statusKey, @pagesKnown)
+  INSERT INTO orders (order_code, customer_email, phone, location, copies, pages, price_cents, print_mode, original_name, stored_name, payment_proof_name, pay_state, pay_state_at, status_key, pages_known, promo)
+  VALUES (@orderCode, @customerEmail, @phone, @location, @copies, @pages, @priceCents, @printMode, @originalName, @storedName, @paymentProofName, @payState, @payStateAt, @statusKey, @pagesKnown, @promo)
 `);
 
 function saveOrder(order) {
@@ -1192,13 +1303,27 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
     if (!isConfigured()) {
       throw new UserError("unavailable", "Ordering is temporarily unavailable. Please try again later.", 503);
     }
-    if (grandlivre()) {
+    const promoSent = String(req.body?.promo || "").trim();
+    const promo = promoSent ? promoCheck(promoSent) : { valid: false };
+    if (promoSent && !promo.valid) {
+      throw new UserError("promo_invalid", "This event code is no longer valid: it has ended or been used up. Reload the page to order at the normal price.");
+    }
+    if (promo.valid) {
+      order.priceCents = 0;
+      order.promo = promo.auto ? 2 : 1;
+      order.payState = "paid";
+      order.payStateAt = sqlTimestamp(new Date());
+      order.paymentLine = "Payment: 🎟 free with the event code, nothing to pay";
+    } else if (eventActive()) {
+      throw new UserError("event_code_required", "At this event printing needs the event code. Type it in the Event code field, or scan the QR code on the table.");
+    } else if (grandlivre()) {
       // Nothing is sent to the shop until the customer reports paying; the price below is the server's own.
       order.payState = "awaiting_payment";
       order.payStateAt = sqlTimestamp(new Date());
       order.statusKey = crypto.randomBytes(16).toString("hex");
     }
     saveOrder(order);
+    if (order.promo) db.prepare("UPDATE orders SET paid_at = ? WHERE order_code = ?").run(order.payStateAt, order.orderCode);
   } catch (error) {
     removeUploads();
     next(error);
@@ -1206,7 +1331,7 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
   }
 
   let orderMode = "legacy";
-  if (order.payState) {
+  if (order.payState && !order.promo) {
     let link = null;
     try {
       link = await ensurePayLink(order.orderCode);
@@ -1241,7 +1366,15 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
       .run(order.receipt.status, order.receipt.paidCents ?? null, order.orderCode);
   }
 
-  const received = await notifyShop(order, resumeFile, paymentProofFile);
+  let received;
+  if (order.promo === 2 && printAgentEnabled()) {
+    // Event order after the manual ones: straight to the printer, and no copy of the file goes to Telegram.
+    db.prepare("UPDATE orders SET print_status = 'queued', print_claimed_at = NULL WHERE order_code = ?").run(order.orderCode);
+    await notifyAdmin(`🎟 Event order ${order.orderCode} (${describeOrder(order)}) went straight to the printer.`);
+    received = true;
+  } else {
+    received = await notifyShop(order, resumeFile, paymentProofFile);
+  }
   if (!received) {
     db.prepare("DELETE FROM orders WHERE order_code = ?").run(order.orderCode);
     removeUploads();
@@ -1251,7 +1384,7 @@ app.post("/api/orders", orderRateLimit, orderUpload, async (req, res, next) => {
 
   // The shop has the files now (Telegram or email). The server keeps no copy, except the CV
   // while it waits for the print button when a printer is connected.
-  removeUploads({ keepResume: printAgentEnabled() && isTelegramConfigured() });
+  removeUploads({ keepResume: printAgentEnabled() && (isTelegramConfigured() || order.promo === 2) });
 
   sendCustomerConfirmation(order).catch((error) => {
     console.error(`Order ${order.orderCode}: customer confirmation failed:`, error.message);
@@ -1660,7 +1793,20 @@ app.post("/api/agent/jobs/:orderCode/done", requireAgent, express.json({ limit: 
   if (req.body?.ok === true) {
     fs.rmSync(path.join(uploadDir, job.stored_name), { force: true });
     db.prepare("UPDATE orders SET print_status = 'printed' WHERE order_code = ?").run(job.order_code);
-    await notifyAdmin(`🖨 Sent to the printer: ${job.order_code}. Tap "Order ready" once the customer has it.`);
+    const finished = db.prepare("SELECT promo, customer_email FROM orders WHERE order_code = ?").get(job.order_code);
+    if (finished?.promo === 2 && finished.customer_email !== DELETED_MARK) {
+      // Self-service event order: tell the customer it is ready, then erase everything about it.
+      try {
+        await sendReadyEmail(finished.customer_email, job.order_code, null);
+        await purgeOrder(job.order_code);
+        await notifyAdmin(`🖨 Event order ${job.order_code} printed. The customer was emailed and the details were deleted.`);
+      } catch (error) {
+        console.error(`Order ${job.order_code}: ready email failed:`, error.message);
+        await notifyAdmin(`⚠️ Event order ${job.order_code} printed, but the ready email failed. Its details are still stored.`);
+      }
+    } else {
+      await notifyAdmin(`🖨 Sent to the printer: ${job.order_code}. Tap "Order ready" once the customer has it.`);
+    }
     const used = db.prepare("SELECT copies, pages FROM orders WHERE order_code = ?").get(job.order_code);
     const paperAlert = paperTray.use(used.copies * (used.pages || 1));
     if (paperAlert === "empty") await notifyAdmin("📄 The tray should be empty now. Load paper and send /paper <sheets>.");
