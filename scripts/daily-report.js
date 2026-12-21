@@ -45,6 +45,81 @@ function tableExists(db, name) {
   return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
 }
 
+// The steps a visitor goes through before an order is printed, as the page reports them (anonymous events).
+const FUNNEL = [
+  ["visit", "Opened the page"],
+  ["file_chosen", "Attached a file"],
+  ["pages_read", "Saw the price"],
+  ["submit_clicked", "Pressed the order button"],
+  ["order_created", "Order created"],
+  ["pay_shown", "Payment panel shown"],
+  ["pay_window_opened", "Opened the payment window"],
+  ["pay_confirming", "Said \"I paid\""],
+  ["paid", "Payment confirmed"]
+];
+// Where a visitor stopped, by the last step reached (an order that needed no payment is finished, not stopped).
+const STOPPED_AT = {
+  visit: "Left without attaching a file",
+  file_chosen: "Attached a file, left before pressing the order button",
+  pages_read: "Attached a file, left before pressing the order button",
+  submit_clicked: "Pressed the order button, but no order was created",
+  order_created: "Order created, but never reached the payment panel",
+  pay_shown: "Saw the payment panel, did not open it",
+  pay_window_opened: "Opened the payment window, did not say \"I paid\"",
+  pay_confirming: "Said \"I paid\", payment not confirmed yet"
+};
+
+// Follows each visitor (one random id per page load) through the steps. The owner's own devices are left out.
+// Returns null when this server does not record funnel events.
+export function collectFunnel(db, sinceSql) {
+  if (!tableExists(db, "funnel_events")) return null;
+  const rows = db.prepare("SELECT visit_id, step, detail, owner FROM funnel_events WHERE created_at >= ? ORDER BY id").all(sinceSql);
+  const ownerVisits = new Set(rows.filter((row) => row.owner).map((row) => row.visit_id));
+  const visits = new Map();
+  for (const row of rows) {
+    if (ownerVisits.has(row.visit_id)) continue;
+    if (!visits.has(row.visit_id)) visits.set(row.visit_id, []);
+    visits.get(row.visit_id).push(row);
+  }
+
+  const rank = new Map(FUNNEL.map(([step], index) => [step, index]));
+  const priceOf = db.prepare("SELECT price_cents FROM orders WHERE order_code = ?");
+  const reached = FUNNEL.map(() => 0);
+  const stopped = new Map();
+  const reasons = new Map();
+  let finished = 0;
+  let freeOrders = 0;
+
+  for (const events of visits.values()) {
+    let best = -1;
+    let free = false;
+    for (const event of events) {
+      if (rank.has(event.step)) best = Math.max(best, rank.get(event.step));
+      if (event.step === "order_created" && event.detail && priceOf.get(event.detail)?.price_cents === 0) free = true;
+      if (event.step === "submit_blocked" || event.step === "order_error") {
+        const key = `${event.step === "order_error" ? "Order failed" : "Order button blocked"}: ${event.detail || "unknown"}`;
+        reasons.set(key, (reasons.get(key) || 0) + 1);
+      }
+    }
+    if (best < 0) continue;
+    for (let i = 0; i <= best; i += 1) reached[i] += 1;
+    if (best === rank.get("paid") || free) {
+      finished += 1;
+      if (free) freeOrders += 1;
+    } else {
+      const label = STOPPED_AT[FUNNEL[best][0]];
+      stopped.set(label, (stopped.get(label) || 0) + 1);
+    }
+  }
+  return {
+    visitors: reached[0],
+    steps: FUNNEL.map(([, label], index) => ({ label, count: reached[index] })),
+    finished, freeOrders,
+    stopped: [...stopped].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
+    reasons: [...reasons].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
+  };
+}
+
 // Collects the numbers for the Luxembourg day that contains `now`.
 export function collectStats(db, now = new Date()) {
   const start = sqlTime(dayStartMillis(now));
@@ -101,7 +176,12 @@ export function collectStats(db, now = new Date()) {
     }
   }
 
+  const funnel = collectFunnel(db, start);
+  const funnelAll = collectFunnel(db, "0000-00-00");
+  const funnelSince = tableExists(db, "funnel_events") ? db.prepare("SELECT MIN(created_at) AS d FROM funnel_events").get().d : null;
+
   return {
+    funnel, funnelAll, funnelSince,
     day: luxDay(now), visits, hours, orders,
     paidOrders: paidToday.n, paidCents: paidToday.cents, sheets: paidToday.sheets, freeOrders: paidToday.free,
     printed: paidToday.printed, closed, attention, paper, toner,
@@ -127,6 +207,32 @@ export function formatReport(stats, { printer = null, now = new Date() } = {}) {
       if (visits) parts.push(`${visits} ${visits === 1 ? "visit" : "visits"}`);
       if (orders) parts.push(`${orders} ${orders === 1 ? "order" : "orders"}`);
       lines.push(`• ${label(hour)}–${label((hour + 1) % 24)}: ${parts.join(", ")}`);
+    }
+  }
+
+  if (stats.funnel) {
+    const f = stats.funnel;
+    lines.push("", `Visitors' path today (${f.visitors} ${f.visitors === 1 ? "visitor" : "visitors"}, owner devices left out)`);
+    if (f.visitors === 0) {
+      lines.push("• Nobody opened the page");
+    } else {
+      f.steps.forEach((step, index) => {
+        if (step.count === 0 && index > 0) return;
+        lines.push(`• ${step.label}: ${step.count}${index > 0 ? ` (${Math.round((step.count / f.visitors) * 100)}%)` : ""}`);
+      });
+      if (f.freeOrders) lines.push(`• (${f.freeOrders} free ${f.freeOrders === 1 ? "order needed" : "orders needed"} no payment)`);
+      if (f.stopped.length) {
+        lines.push("", "Where they stopped");
+        for (const item of f.stopped) lines.push(`• ${item.label}: ${item.count}`);
+      } else {
+        lines.push("", "Where they stopped: nobody, every visitor finished");
+      }
+      for (const item of f.reasons) lines.push(`• ${item.label} (${item.count})`);
+    }
+    const all = stats.funnelAll;
+    if (all && all.visitors) {
+      const at = (i) => all.steps[i].count;
+      lines.push(`Since ${stats.funnelSince.slice(0, 10)}: ${all.visitors} visitors → ${at(1)} attached a file → ${at(4)} ordered → ${all.finished} finished`);
     }
   }
 

@@ -137,3 +137,57 @@ test("toner: the server keeps the agent's last report, and the evening report sh
   const lowText = report.formatReport(report.collectStats(ctx.db, low), { printer: "online", now: low });
   assert.match(lowText, /Toner: 12% ⚠️ low, order a new cartridge \(last report 30 min ago\)/);
 });
+
+test("the report says where visitors stopped before an order was printed", () => {
+  // A server that does not record funnel events just leaves the section out.
+  assert.equal(report.collectStats(ctx.db, NOW).funnel, null);
+  assert.doesNotMatch(report.formatReport(report.collectStats(ctx.db, NOW), { now: NOW }), /Visitors' path/);
+
+  ctx.db.exec(`
+    CREATE TABLE IF NOT EXISTS funnel_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      visit_id TEXT NOT NULL, step TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', owner INTEGER NOT NULL DEFAULT 0
+    )`);
+  const log = (visit, steps, { owner = 0, at = "2026-12-11 09:00:00" } = {}) => {
+    for (const step of steps) {
+      const [name, detail = ""] = Array.isArray(step) ? step : [step];
+      ctx.db.prepare("INSERT INTO funnel_events (created_at, visit_id, step, detail, owner) VALUES (?, ?, ?, ?, ?)").run(at, visit, name, detail, owner);
+    }
+  };
+  add({ price: 0 });
+  const freeCode = `QP-${String(n).padStart(6, "0")}`;
+  add({});
+  const paidCode = `QP-${String(n).padStart(6, "0")}`;
+  const FILE = ["visit", "file_chosen", "pages_read"];
+  log("v1", ["visit"]);
+  log("v2", ["visit"]);
+  log("v3", FILE);
+  log("v4", [...FILE, "submit_clicked", ["submit_blocked", "form_invalid"]]);
+  log("v5", [...FILE, "submit_clicked", ["order_created", freeCode]]); // a free order: nothing to pay, so finished
+  log("v6", [...FILE, "submit_clicked", ["order_created", paidCode], "pay_shown", "pay_window_opened"]);
+  log("v7", [...FILE, "submit_clicked", ["order_created", paidCode], "pay_shown", "pay_window_opened", "pay_confirming", "paid"]);
+  log("owner", ["visit", "file_chosen"], { owner: 1 }); // the owner's own devices do not count
+  log("old", ["visit"], { at: "2026-12-09 12:00:00" }); // yesterday-and-before: only in the all-time line
+
+  const funnel = report.collectStats(ctx.db, NOW).funnel;
+  assert.equal(funnel.visitors, 7);
+  assert.deepEqual(funnel.steps.map((s) => s.count), [7, 5, 5, 4, 3, 2, 2, 1, 1]);
+  assert.equal(funnel.finished, 2);
+  assert.equal(funnel.freeOrders, 1);
+  assert.deepEqual(funnel.stopped, [
+    { label: "Left without attaching a file", count: 2 },
+    { label: "Attached a file, left before pressing the order button", count: 1 },
+    { label: "Pressed the order button, but no order was created", count: 1 },
+    { label: "Opened the payment window, did not say \"I paid\"", count: 1 }
+  ]);
+  assert.deepEqual(funnel.reasons, [{ label: "Order button blocked: form_invalid", count: 1 }]);
+
+  const text = report.formatReport(report.collectStats(ctx.db, NOW), { printer: "online", now: NOW });
+  assert.match(text, /Visitors' path today \(7 visitors, owner devices left out\)/);
+  assert.match(text, /• Opened the page: 7\n• Attached a file: 5 \(71%\)/);
+  assert.match(text, /\(1 free order needed no payment\)/);
+  assert.match(text, /Where they stopped\n• Left without attaching a file: 2/);
+  assert.match(text, /• Order button blocked: form_invalid \(1\)/);
+  assert.match(text, /Since 2026-12-09: 8 visitors → 5 attached a file → 3 ordered → 2 finished/);
+  assert.doesNotMatch(text, /owner/i.test("") ? /x/ : /QP-0/);
+});
