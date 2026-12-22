@@ -70,6 +70,25 @@ const locationInput = document.querySelector("#location");
 const shareLocationButton = document.querySelector("#share-location-btn");
 const locationShareStatus = document.querySelector("#location-share-status");
 
+// The price and the pickup place stand above the form, so a visitor knows both before attaching anything.
+// The pickup field ("where should we hand it over?") is only offered at an event; otherwise pickup is the fixed point.
+const EVENT_MODE = Boolean(document.querySelector('meta[name="event-mode"]'));
+const locationField = document.querySelector("#location-field");
+if (locationField) {
+  locationField.hidden = !EVENT_MODE;
+  if (locationInput) locationInput.disabled = !EVENT_MODE;
+}
+if (EVENT_MODE) {
+  // At the event printing is free with the code and pickup is at the event table (the card the server put in).
+  document.querySelector("#offer-price")?.setAttribute("hidden", "");
+  const offerPickup = document.querySelector("#offer-pickup");
+  const eventTitle = document.querySelector("#pickup-title")?.textContent.trim();
+  if (offerPickup && eventTitle) {
+    offerPickup.removeAttribute("data-i18n");
+    offerPickup.textContent = eventTitle;
+  }
+}
+
 const linkInput = document.querySelector("#resume-url");
 const linkCheckButton = document.querySelector("#check-link");
 const linkStatus = document.querySelector("#link-status");
@@ -926,21 +945,19 @@ if (PAY_MODE) {
   }
 }
 
-// ---- The form opens one point at a time -----------------------------------------------------------
-// Attach a resume -> copies, print mode and price open -> the email field -> after a valid email the phone,
-// then the pickup location, then the send button, each floating in a moment after the one before.
-// Required points wait for the customer; the optional ones follow on their own so nobody is blocked.
+// ---- The form opens in one go --------------------------------------------------------------------
+// Before a resume is attached the page shows only the attach field. Once it is attached, everything else
+// opens together: copies and the price, the email field, the pickup card and the order button. Nothing
+// waits for the email, so the button is on screen with the price.
 const stepElements = [...form.querySelectorAll("[data-step]")];
 const reduceMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-let openLevel = 1;
-let stepTimers = [];
+let stepsOpen = false;
 
 function renderSteps(animate) {
   for (const element of stepElements) {
-    const open = Number(element.dataset.step) <= openLevel;
     const wasClosed = element.classList.contains("step-pending");
-    element.classList.toggle("step-pending", !open);
-    if (open && wasClosed && animate && !reduceMotion) {
+    element.classList.toggle("step-pending", !stepsOpen);
+    if (stepsOpen && wasClosed && animate && !reduceMotion) {
       element.classList.remove("step-in");
       void element.offsetWidth; // restart the animation
       element.classList.add("step-in");
@@ -948,42 +965,18 @@ function renderSteps(animate) {
   }
 }
 
-function openStep(level, delay = 0) {
-  const run = () => {
-    if (level <= openLevel) return;
-    openLevel = level;
-    renderSteps(true);
-    // The email field is the next thing to fill in: put the cursor there unless the customer is elsewhere.
-    if (level === 3 && document.activeElement === document.body) emailInput.focus({ preventScroll: true });
-  };
-  if (delay && !reduceMotion) stepTimers.push(setTimeout(run, delay));
-  else run();
-}
-
 function openAfterResume() {
-  openStep(2);
-  openStep(3, 450);
-  openAfterEmail();
-}
-
-function openAfterEmail() {
-  const emailOk = emailInput.value.trim().length > 0 && emailInput.checkValidity();
-  if (!emailOk || openLevel < 3) return;
-  openStep(4);
-  openStep(5, 450);
-  openStep(6, 900);
+  if (stepsOpen) return;
+  stepsOpen = true;
+  renderSteps(true);
 }
 
 // A new order starts from the first point again.
 function closeSteps() {
-  stepTimers.forEach(clearTimeout);
-  stepTimers = [];
-  openLevel = 1;
+  stepsOpen = false;
   renderSteps(false);
 }
 
-emailInput.addEventListener("input", openAfterEmail);
-emailInput.addEventListener("change", openAfterEmail);
 renderSteps(false);
 // A form the browser restored (back button, autofill) may already have a resume and an email.
 if (fileInput.files.length > 0) openAfterResume();

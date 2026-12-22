@@ -13,6 +13,7 @@ const translations = {
     step3: "3. Print in",
     bw: "Black & white",
     step4: "4. Contact & pickup details",
+    stepEmail: "3. Your email",
     emailLabel: "Email address",
     emailNote: "We’ll email a confirmation to this address.",
     phoneLabel: "Phone number (optional)",
@@ -29,6 +30,7 @@ const translations = {
     attachedPrefix: "Attached:",
     priceRatesNote: "Black & white: €0.50/page, €0.30/additional page after 10. Minimum order: {min} pages.",
     priceRatesNoteFlat: "Black & white: €{page}/page. Minimum order: €{minTotal}.",
+    offerPrice: "€{minTotal} for up to {minPages} pages, then €{page} a page · black & white",
     totalLabel: "Total service",
     payInstruction: "Pay via Revolut before submitting, then use your email as the payment note so we can match it to your order.",
     payButton: "Pay on Revolut",
@@ -110,6 +112,7 @@ const translations = {
     step3: "3. 打印方式",
     bw: "黑白",
     step4: "4. 联系与取件信息",
+    stepEmail: "3. 您的邮箱",
     emailLabel: "电子邮箱地址",
     emailNote: "我们会将确认邮件发送到此邮箱。",
     phoneLabel: "电话号码（可选）",
@@ -126,6 +129,7 @@ const translations = {
     attachedPrefix: "已附加：",
     priceRatesNote: "黑白：€0.50/页，超过10页后每页 €0.30。最低起订：{min}页。",
     priceRatesNoteFlat: "黑白：€{page}/页。最低消费：€{minTotal}。",
+    offerPrice: "{minPages} 页以内 €{minTotal}，之后每页 €{page} · 黑白",
     totalLabel: "服务总计",
     payInstruction: "提交前请通过 Revolut 支付，并将您的邮箱填写为付款备注，以便我们核对订单。",
     payButton: "通过 Revolut 支付",
@@ -198,6 +202,7 @@ const translations = {
     step3: "3. प्रिंट का प्रकार",
     bw: "श्वेत-श्याम",
     step4: "4. संपर्क और पिकअप विवरण",
+    stepEmail: "3. आपका ईमेल",
     emailLabel: "ईमेल पता",
     emailNote: "हम इस पते पर पुष्टिकरण ईमेल भेजेंगे।",
     phoneLabel: "फ़ोन नंबर (वैकल्पिक)",
@@ -214,6 +219,7 @@ const translations = {
     attachedPrefix: "संलग्न:",
     priceRatesNote: "श्वेत-श्याम: €0.50/पेज, 10 के बाद प्रत्येक अतिरिक्त पेज €0.30। न्यूनतम ऑर्डर: {min} पेज।",
     priceRatesNoteFlat: "श्वेत-श्याम: €{page}/पेज। न्यूनतम ऑर्डर: €{minTotal}।",
+    offerPrice: "{minPages} पेज तक €{minTotal}, उसके बाद €{page} प्रति पेज · श्वेत-श्याम",
     totalLabel: "कुल सेवा",
     payInstruction: "सबमिट करने से पहले Revolut के ज़रिए भुगतान करें, और अपने ऑर्डर से मिलान के लिए भुगतान नोट में अपना ईमेल लिखें।",
     payButton: "Revolut पर भुगतान करें",
@@ -286,6 +292,7 @@ const translations = {
     step3: "3. Imprimir en",
     bw: "Blanco y negro",
     step4: "4. Contacto y datos de entrega",
+    stepEmail: "3. Tu correo electrónico",
     emailLabel: "Correo electrónico",
     emailNote: "Te enviaremos una confirmación a esta dirección.",
     phoneLabel: "Número de teléfono (opcional)",
@@ -302,6 +309,7 @@ const translations = {
     attachedPrefix: "Adjunto:",
     priceRatesNote: "Blanco y negro: 0,50 €/página, 0,30 €/página adicional después de 10. Pedido mínimo: {min} páginas.",
     priceRatesNoteFlat: "Blanco y negro: €{page}/página. Pedido mínimo: €{minTotal}.",
+    offerPrice: "€{minTotal} por hasta {minPages} páginas, luego €{page} por página · blanco y negro",
     totalLabel: "Total del servicio",
     payInstruction: "Paga con Revolut antes de enviar el pedido y usa tu correo como referencia de pago para poder identificarlo.",
     payButton: "Pagar con Revolut",
@@ -374,6 +382,7 @@ const translations = {
     step3: "3. Type d’impression",
     bw: "Noir et blanc",
     step4: "4. Contact et remise",
+    stepEmail: "3. Votre e-mail",
     emailLabel: "Adresse e-mail",
     emailNote: "Nous vous enverrons une confirmation à cette adresse.",
     phoneLabel: "Numéro de téléphone (facultatif)",
@@ -390,6 +399,7 @@ const translations = {
     attachedPrefix: "Joint :",
     priceRatesNote: "Noir et blanc : 0,50 €/page, 0,30 €/page supplémentaire après 10. Commande minimale : {min} pages.",
     priceRatesNoteFlat: "Noir et blanc : €{page}/page. Commande minimum : €{minTotal}.",
+    offerPrice: "€{minTotal} jusqu’à {minPages} pages, puis €{page} par page · noir et blanc",
     totalLabel: "Total du service",
     payInstruction: "Payez via Revolut avant d’envoyer votre commande, et indiquez votre e-mail comme référence de paiement pour que nous puissions la retrouver.",
     payButton: "Payer sur Revolut",
@@ -462,6 +472,7 @@ const translations = {
     step3: "٣. نوع الطباعة",
     bw: "أبيض وأسود",
     step4: "٤. معلومات التواصل والاستلام",
+    stepEmail: "٣. بريدك الإلكتروني",
     emailLabel: "البريد الإلكتروني",
     emailNote: "سنرسل رسالة تأكيد إلى هذا العنوان.",
     phoneLabel: "رقم الهاتف (اختياري)",
@@ -478,6 +489,7 @@ const translations = {
     attachedPrefix: "مرفق:",
     priceRatesNote: "أبيض وأسود: 0.50 € للصفحة، 0.30 € لكل صفحة إضافية بعد 10. الحد الأدنى للطلب: {min} صفحات.",
     priceRatesNoteFlat: "أبيض وأسود: €{page} للصفحة. الحد الأدنى للطلب: €{minTotal}.",
+    offerPrice: "€{minTotal} حتى {minPages} صفحات، ثم €{page} للصفحة · أبيض وأسود",
     totalLabel: "إجمالي الخدمة",
     payInstruction: "ادفع عبر Revolut قبل الإرسال، واستخدم بريدك الإلكتروني كملاحظة للدفع حتى نتمكن من مطابقته بطلبك.",
     payButton: "الدفع عبر Revolut",
@@ -550,6 +562,7 @@ const translations = {
     step3: "৩. প্রিন্টের ধরন",
     bw: "সাদা-কালো",
     step4: "৪. যোগাযোগ ও গ্রহণের তথ্য",
+    stepEmail: "৩. আপনার ইমেইল",
     emailLabel: "ইমেইল ঠিকানা",
     emailNote: "আমরা এই ঠিকানায় একটি নিশ্চিতকরণ ইমেইল পাঠাব।",
     phoneLabel: "ফোন নম্বর (ঐচ্ছিক)",
@@ -566,6 +579,7 @@ const translations = {
     attachedPrefix: "সংযুক্ত:",
     priceRatesNote: "সাদা-কালো: প্রতি পৃষ্ঠা €0.50, 10-এর পরে প্রতিটি অতিরিক্ত পৃষ্ঠা €0.30। সর্বনিম্ন অর্ডার: {min} পৃষ্ঠা।",
     priceRatesNoteFlat: "সাদা-কালো: €{page}/পৃষ্ঠা। ন্যূনতম অর্ডার: €{minTotal}।",
+    offerPrice: "{minPages} পৃষ্ঠা পর্যন্ত €{minTotal}, এরপর প্রতি পৃষ্ঠা €{page} · সাদা-কালো",
     totalLabel: "মোট সেবা",
     payInstruction: "জমা দেওয়ার আগে Revolut-এর মাধ্যমে পেমেন্ট করুন এবং আপনার অর্ডারের সাথে মেলানোর জন্য পেমেন্ট নোটে আপনার ইমেইল ব্যবহার করুন।",
     payButton: "Revolut-এ পেমেন্ট করুন",
@@ -638,6 +652,7 @@ const translations = {
     step3: "3. Imprimir em",
     bw: "Preto e branco",
     step4: "4. Contacto e levantamento",
+    stepEmail: "3. Seu e-mail",
     emailLabel: "Endereço de e-mail",
     emailNote: "Enviaremos uma confirmação para este endereço.",
     phoneLabel: "Número de telefone (opcional)",
@@ -654,6 +669,7 @@ const translations = {
     attachedPrefix: "Anexado:",
     priceRatesNote: "Preto e branco: 0,50 €/página, 0,30 €/página adicional após 10. Pedido mínimo: {min} páginas.",
     priceRatesNoteFlat: "Preto e branco: €{page}/página. Encomenda mínima: €{minTotal}.",
+    offerPrice: "€{minTotal} até {minPages} páginas, depois €{page} por página · preto e branco",
     totalLabel: "Total do serviço",
     payInstruction: "Pague pelo Revolut antes de enviar o pedido e use o seu e-mail como referência de pagamento para podermos identificá-lo.",
     payButton: "Pagar no Revolut",
@@ -726,6 +742,7 @@ const translations = {
     step3: "3. Тип печати",
     bw: "Чёрно-белая",
     step4: "4. Контакты и получение",
+    stepEmail: "3. Ваш e-mail",
     emailLabel: "Адрес электронной почты",
     emailNote: "Мы отправим подтверждение на этот адрес.",
     phoneLabel: "Номер телефона (необязательно)",
@@ -742,6 +759,7 @@ const translations = {
     attachedPrefix: "Прикреплено:",
     priceRatesNote: "Чёрно-белая: 0,50 €/страница, 0,30 €/доп. страница после 10. Минимальный заказ: {min} страницы.",
     priceRatesNoteFlat: "Чёрно-белая печать: €{page}/стр. Минимальный заказ: €{minTotal}.",
+    offerPrice: "€{minTotal} — до {minPages} страниц, далее €{page} за страницу · чёрно-белая печать",
     totalLabel: "Итого за услугу",
     payInstruction: "Оплатите через Revolut перед отправкой заказа и укажите свой email в комментарии к платежу, чтобы мы могли его сопоставить с заказом.",
     payButton: "Оплатить через Revolut",
@@ -814,6 +832,7 @@ const translations = {
     step3: "3. پرنٹ کی قسم",
     bw: "سیاہ و سفید",
     step4: "4. رابطہ اور وصولی کی تفصیلات",
+    stepEmail: "3. آپ کا ای میل",
     emailLabel: "ای میل پتہ",
     emailNote: "ہم اس پتے پر تصدیقی ای میل بھیجیں گے۔",
     phoneLabel: "فون نمبر (اختیاری)",
@@ -830,6 +849,7 @@ const translations = {
     attachedPrefix: "منسلک:",
     priceRatesNote: "سیاہ و سفید: 0.50 € فی صفحہ، 10 کے بعد ہر اضافی صفحہ 0.30 €۔ کم از کم آرڈر: {min} صفحات۔",
     priceRatesNoteFlat: "بلیک اینڈ وائٹ: €{page} فی صفحہ۔ کم از کم آرڈر: €{minTotal}۔",
+    offerPrice: "{minPages} صفحات تک €{minTotal}، اس کے بعد €{page} فی صفحہ · بلیک اینڈ وائٹ",
     totalLabel: "کل سروس",
     payInstruction: "جمع کروانے سے پہلے Revolut کے ذریعے ادائیگی کریں اور اپنے آرڈر سے ملانے کے لیے ادائیگی کے نوٹ میں اپنی ای میل استعمال کریں۔",
     payButton: "Revolut پر ادائیگی کریں",
@@ -902,6 +922,7 @@ const translations = {
     step3: "3. 印刷方法",
     bw: "白黒",
     step4: "4. 連絡先と受け取り情報",
+    stepEmail: "3. メールアドレス",
     emailLabel: "メールアドレス",
     emailNote: "このアドレスに確認メールをお送りします。",
     phoneLabel: "電話番号（任意）",
@@ -918,6 +939,7 @@ const translations = {
     attachedPrefix: "添付:",
     priceRatesNote: "白黒: 1ページ€0.50、10ページ以降の追加ページは€0.30。最低注文枚数: {min}ページ。",
     priceRatesNoteFlat: "白黒：1ページ €{page}。最低注文金額：€{minTotal}。",
+    offerPrice: "{minPages}ページまで €{minTotal}、以降は1ページ €{page} · 白黒",
     totalLabel: "サービス合計",
     payInstruction: "送信前にRevolutでお支払いのうえ、注文と照合できるよう支払いメモにメールアドレスをご記入ください。",
     payButton: "Revolutで支払う",
@@ -1016,14 +1038,17 @@ const priceRules = (() => {
   }
 })();
 // One price for every page plus a minimum total (the pilot price) gets its own, simpler note.
+// How many pages the minimum total already pays for: "€1.00 for up to 5 pages" says the same rule in fewer words.
+const minPages = priceRules && priceRules.page > 0 ? Math.floor(priceRules.min / priceRules.page) : 0;
 if (priceRules && priceRules.page === priceRules.bulk && priceRules.min > 0) {
-  document.querySelector('[data-i18n="priceRatesNote"]')?.setAttribute("data-i18n", "priceRatesNoteFlat");
+  document.querySelector('[data-i18n="priceRatesNote"]')?.setAttribute("data-i18n", minPages >= 2 ? "offerPrice" : "priceRatesNoteFlat");
 }
 
 function t(key) {
   const text = (translations[currentLang] && translations[currentLang][key]) || translations.en[key] || key;
   return text
     .replace("{min}", minOrder)
+    .replace("{minPages}", minPages)
     .replace("{page}", priceRules ? (priceRules.page / 100).toFixed(2) : "")
     .replace("{minTotal}", priceRules ? (priceRules.min / 100).toFixed(2) : "");
 }
